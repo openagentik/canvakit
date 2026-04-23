@@ -80,18 +80,17 @@ export function parseKitId(raw: string): KitRef {
 
   const slashCount = (trimmed.match(/\//g) ?? []).length
 
-  // Bare slug → dk preset (or hard error if unknown).
+  // Bare slug → known dk preset wins, otherwise assume getdesign
+  // (the bigger catalog) and let fetchKit retry across sources if
+  // the first guess 404s. The old behaviour rejected any unknown
+  // bare slug, which made `add stripe` fail when stripe lives in
+  // the getdesign source — surprising for users who just want to
+  // type the brand name.
   if (slashCount === 0) {
-    if (!KNOWN_DK_SLUGS.has(trimmed)) {
-      throw new Error(
-        `"${trimmed}" isn't a known dk preset. Available: ${Array.from(
-          KNOWN_DK_SLUGS
-        ).join(
-          ", "
-        )}. For a community kit pass \`getdesign/<slug>\`; for a repo pass \`owner/repo\`.`
-      )
+    if (KNOWN_DK_SLUGS.has(trimmed)) {
+      return { source: "dk", id: trimmed }
     }
-    return { source: "dk", id: trimmed }
+    return { source: "getdesign", id: trimmed }
   }
 
   // `getdesign/<slug>` → curated community.
@@ -145,6 +144,36 @@ export function authHeaders(): Record<string, string> {
  * a partial payload produce files containing the literal "undefined".
  */
 export async function fetchKit(ref: KitRef): Promise<KitPayload> {
+  // Bare-id refs (no slash in id) can live in either `dk` or
+  // `getdesign`. parseKitId picks one based on KNOWN_DK_SLUGS, but
+  // that list can drift behind the server (new presets added but
+  // CLI not republished). On 404 we transparently retry the OTHER
+  // source so users typing `designkit add stripe` always get a hit
+  // when the slug exists anywhere.
+  try {
+    return await fetchKitDirect(ref)
+  } catch (err) {
+    const isNotFound = err instanceof Error && err.message.includes("HTTP 404")
+    const isFlippable =
+      isNotFound &&
+      !ref.id.includes("/") &&
+      (ref.source === "dk" || ref.source === "getdesign")
+    if (!isFlippable) throw err
+    const flipped: KitRef = {
+      source: ref.source === "dk" ? "getdesign" : "dk",
+      id: ref.id,
+    }
+    try {
+      return await fetchKitDirect(flipped)
+    } catch {
+      // Re-throw the ORIGINAL error so the user sees the source
+      // they actually asked for, not the silent retry.
+      throw err
+    }
+  }
+}
+
+async function fetchKitDirect(ref: KitRef): Promise<KitPayload> {
   const url = `${registryOrigin()}/api/install/${ref.source}/${encodeURIComponent(
     ref.id
   )}`
