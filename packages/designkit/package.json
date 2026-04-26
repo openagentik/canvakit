@@ -1,0 +1,63 @@
+{
+  "name": "@canvakit/designkit",
+  "version": "0.1.0",
+  "description": "Optional designkit bridge for @canvakit/core. Loads the active DESIGN.md from a workspace and injects $design tokens + :root CSS vars into a canvakit render context. Keep canvakit core free of designkit imports.",
+  "keywords": [
+    "canvakit",
+    "designkit",
+    "design-md",
+    "stitch",
+    "tokens",
+    "bridge",
+    "extension"
+  ],
+  "homepage": "https://canvakit.sh",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/canvakit/canvakit",
+    "directory": "packages/canvakit-designkit"
+  },
+  "bugs": {
+    "url": "https://github.com/canvakit/canvakit/issues"
+  },
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.mjs",
+  "module": "dist/index.mjs",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "default": "./dist/index.mjs"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "dev": "tsup --watch",
+    "build": "tsup",
+    "clean": "rm -rf dist",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepublishOnly": "pnpm build"
+  },
+  "dependencies": {
+    "@canvakit/core": "workspace:*",
+    "@agstudio/design-kit": "workspace:*"
+  },
+  "devDependencies": {
+    "@agstudio/tooling": "workspace:*",
+    "@types/node": "^25.1.0",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}

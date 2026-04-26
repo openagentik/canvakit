@@ -1,0 +1,76 @@
+/**
+ * canvakit — CLI entry point.
+ *
+ * Phase 1 commands: render, validate, init.
+ * Phase 2: add, list, login, publish.
+ */
+
+import { Command } from "commander"
+import { runInit } from "./commands/init.js"
+import { runRender } from "./commands/render.js"
+import { runValidate } from "./commands/validate.js"
+
+const program = new Command()
+
+program
+  .name("canvakit")
+  .description(
+    "Canvakit — template + data-source binding standard. Render, validate, and scaffold canvakit templates."
+  )
+  .version("0.1.0")
+
+program
+  .command("render <template>")
+  .description(
+    "Render a canvakit template with local filesystem + optional tool fixtures from --context."
+  )
+  .option(
+    "-v, --var <key=value>",
+    "set a variable override (repeatable)",
+    (v, acc: string[]) => [...acc, v],
+    [] as string[]
+  )
+  .option(
+    "-c, --context <file>",
+    "JSON file of tool-ref → value fixtures used to satisfy kind: tool sources"
+  )
+  .option(
+    "-o, --output <file>",
+    "write rendered body to file (default: stdout)"
+  )
+  .action(
+    async (
+      template: string,
+      opts: { var: string[]; context?: string; output?: string }
+    ) => {
+      const code = await runRender(template, {
+        vars: opts.var,
+        context: opts.context,
+        output: opts.output,
+      })
+      process.exit(code)
+    }
+  )
+
+program
+  .command("validate <template>")
+  .description(
+    "Parse a canvakit template, report identity + dataSource kinds, check file/query paths exist."
+  )
+  .action(async (template: string) => {
+    const code = await runValidate(template)
+    process.exit(code)
+  })
+
+program
+  .command("init [name]")
+  .description("Scaffold a starter canvakit template in the current directory.")
+  .action(async (name?: string) => {
+    const code = await runInit(name)
+    process.exit(code)
+  })
+
+program.parseAsync(process.argv).catch(err => {
+  console.error(err instanceof Error ? err.message : err)
+  process.exit(1)
+})

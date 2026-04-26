@@ -1,0 +1,356 @@
+/**
+ * The render pipeline.
+ *
+ * ```
+ *  parse template (frontmatter + body)
+ *    ↓
+ *  ┌─ resolveDataSources()  ─ parallel ─
+ *  └─ resolveImports()      ─ parallel ─ (each is an isolated render)
+ *    ↓
+ *  merge context: variables ← overrides ← resolved sources + $meta + imports + extensions + _data
+ *    ↓
+ *  engine.render(body, context)
+ *    ↓
+ *  RenderResult { body, statuses, meta, warnings }
+ * ```
+ *
+ * `render()` is pure — it doesn't write to disk, doesn't push into any
+ * provider, doesn't register an artifact. Those side effects are the
+ * caller's job (Guilde's tool wraps with fs.write + provider.push +
+ * registerArtifact; canvakit.sh's playground wraps with "return to the
+ * browser"). Keeping render pure makes the pipeline portable and the
+ * test harness a one-liner.
+ *
+ * Imports are isolated nested renders: each gets its own frontmatter
+ * parse + dataSource resolution + engine pass, inheriting the parent's
+ * filesystem, tool registry, and extensions. Cycles + deep chains are
+ * rejected with a warning so a malformed template graph can't hang the
+ * pipeline.
+ *
+ * Context extensions (e.g. `@canvakit/designkit`) are
+ * injected via the `extensions` option — they see the merged
+ * pre-render context and return additions that land under well-known
+ * roots (`$design`, future: `$experiment`, etc.).
+ */
+
+import { resolveDataSources } from "./data-sources.js"
+import { mustacheEngine } from "./engines/mustache.js"
+import { parseTemplate } from "./frontmatter.js"
+import { readText } from "./filesystem.js"
+import { safeJsonForScriptEmbed } from "./safe-json.js"
+import type { FilesystemLike } from "./filesystem.js"
+import type { ToolContext, ToolRegistry } from "./registry.js"
+import type {
+  ContextMeta,
+  DataSourceStatus,
+  Engine,
+  ImportSpec,
+  ParsedTemplate,
+  RenderResult,
+} from "./spec.js"
+
+const MAX_IMPORT_DEPTH = 8
+
+export interface RenderInput {
+  /** Raw template text (frontmatter + body). Parsed on every call. */
+  template: string
+  /** Optional path the template was loaded from — surfaces in `$meta`. */
+  templatePath?: string
+  /** Optional label for `$meta.renderedFrom`. Defaults to the template basename. */
+  renderedFrom?: string
+  /** Optional instance slug — surfaces in `$meta.instanceSlug`. */
+  instanceSlug?: string
+  /**
+   * Caller overrides for template-declared `variables` defaults.
+   * Resolved sources still win over these.
+   */
+  variables?: Record<string, unknown>
+  /**
+   * Filesystem adapter. Required when the template has `kind: file`
+   * or `kind: query` sources, or when it declares `imports` — pass a
+   * no-op adapter if you know the template has none.
+   */
+  filesystem: FilesystemLike
+  /** Forwarded to tool resolvers. */
+  tool?: ToolContext
+  /**
+   * Per-call tool registry. When set, every `kind: tool` source is
+   * resolved through this registry; otherwise canvakit falls back to
+   * the module-level default singleton. Server contexts that take
+   * user-supplied tools (e.g. canvakit/web's `/api/render`) MUST pass
+   * a fresh registry per call so concurrent requests don't share
+   * mutable state.
+   *
+   * Inherits into nested imports — a parent's registry resolves the
+   * tool refs in every imported template too.
+   */
+  toolRegistry?: ToolRegistry
+  /**
+   * Engine to use. Defaults to Mustache. Pass a different engine for
+   * Handlebars, MDX, etc. once those packages land.
+   */
+  engine?: Engine
+  /**
+   * Context extensions — run after data sources resolve, before
+   * `_data` is attached. Each extension returns `{ contextAdditions?,
+   * body?: (body) => body }`. The `body` hook runs AFTER
+   * `engine.render` so designkit can prepend its `<style>` block
+   * without fighting the engine. Extensions propagate into imports so
+   * an active DESIGN.md themes the composed tree.
+   */
+  extensions?: ReadonlyArray<ContextExtension>
+}
+
+export interface ContextExtensionInput {
+  frontmatter: ParsedTemplate["frontmatter"]
+  variables: Record<string, unknown>
+  resolvedSources: Record<string, unknown>
+  meta: ContextMeta
+  filesystem: FilesystemLike
+  tool: ToolContext
+}
+
+export interface ContextExtensionOutput {
+  contextAdditions?: Record<string, unknown>
+  transformBody?: (renderedBody: string) => string
+}
+
+export type ContextExtension = (
+  input: ContextExtensionInput
+) => Promise<ContextExtensionOutput> | ContextExtensionOutput
+
+export interface ParsedRenderResult extends RenderResult {
+  /** Warnings surfaced by the frontmatter parser (malformed YAML, etc.). */
+  warnings: ReadonlyArray<string>
+}
+
+export async function render(input: RenderInput): Promise<ParsedRenderResult> {
+  return renderWithGraph(input, { depth: 0, visited: new Set() })
+}
+
+// ── Internal: recursive render that tracks the import graph ─────────
+
+interface RenderGraphState {
+  /** 0 for the top-level call; incremented on every nested import. */
+  depth: number
+  /** Set of template paths currently in the active import chain. */
+  visited: ReadonlySet<string>
+}
+
+async function renderWithGraph(
+  input: RenderInput,
+  state: RenderGraphState
+): Promise<ParsedRenderResult> {
+  const engine = input.engine ?? mustacheEngine
+  const toolCtx = input.tool ?? {}
+
+  // 1. Parse frontmatter + body
+  const { template, warnings: parseWarnings } = parseTemplate(
+    input.template,
+    input.templatePath
+  )
+  const warnings: string[] = [...parseWarnings]
+  if (!template) {
+    return {
+      body: "",
+      statuses: {},
+      meta: { renderedAt: new Date().toISOString() },
+      warnings,
+    }
+  }
+
+  // 2. Build $meta early so imports can surface it if they want
+  const meta: ContextMeta = {
+    renderedAt: new Date().toISOString(),
+    templatePath: input.templatePath,
+    renderedFrom: input.renderedFrom ?? basename(input.templatePath),
+    instanceSlug: input.instanceSlug,
+  }
+
+  // 3. Resolve data sources + imports in parallel — both are
+  //    independent of the body and of each other.
+  const [sourceResult, importResult] = await Promise.all([
+    resolveDataSources(template.frontmatter.dataSources, {
+      fs: input.filesystem,
+      tool: toolCtx,
+      toolRegistry: input.toolRegistry,
+    }),
+    resolveImports(
+      template.frontmatter.imports,
+      input,
+      state,
+      input.templatePath
+    ),
+  ])
+
+  const { values: resolvedSources, statuses: sourceStatuses } = sourceResult
+  const statuses: Record<string, DataSourceStatus> = { ...sourceStatuses }
+  for (const [key, status] of Object.entries(importResult.statuses)) {
+    // Prefix imported sources with the import name to keep them
+    // distinct from the parent's own sources (e.g. `mrrCard.stripe`).
+    statuses[key] = status
+  }
+  warnings.push(...importResult.warnings)
+
+  // 4. Detect variable-vs-source collisions
+  const variableDefaults = template.frontmatter.variables ?? {}
+  const sourceNames = Object.keys(resolvedSources)
+  const collisions = Object.keys(variableDefaults).filter(k =>
+    sourceNames.includes(k)
+  )
+  if (collisions.length > 0) {
+    warnings.push(
+      `variables shadowed by dataSources: ${collisions.join(", ")} — the dataSource value wins. Rename either side if the variable was intentional.`
+    )
+  }
+
+  // 5. Merge pre-extension context
+  const baseContext: Record<string, unknown> = {
+    ...variableDefaults,
+    ...(input.variables ?? {}),
+    ...resolvedSources,
+    renderedAt: meta.renderedAt,
+    $meta: meta,
+    imports: importResult.bodies,
+  }
+
+  // 6. Run extensions — each can contribute additional roots AND wrap
+  //    the rendered body (e.g. designkit prepends a <style> block).
+  const transformers: Array<(s: string) => string> = []
+  for (const extension of input.extensions ?? []) {
+    const extended = await extension({
+      frontmatter: template.frontmatter,
+      variables: { ...variableDefaults, ...(input.variables ?? {}) },
+      resolvedSources,
+      meta,
+      filesystem: input.filesystem,
+      tool: toolCtx,
+    })
+    if (extended.contextAdditions) {
+      Object.assign(baseContext, extended.contextAdditions)
+    }
+    if (extended.transformBody) transformers.push(extended.transformBody)
+  }
+
+  // 7. Attach `_data` AFTER extensions — so the embedded JSON carries
+  //    whatever $design / $experiment / … extensions attached.
+  const context: Record<string, unknown> = {
+    ...baseContext,
+    _data: safeJsonForScriptEmbed(baseContext),
+  }
+
+  // 8. Render
+  let body: string
+  try {
+    body = await engine(template.body, context)
+  } catch (err) {
+    return {
+      body: "",
+      statuses,
+      meta,
+      warnings: [
+        ...warnings,
+        `engine render failed: ${err instanceof Error ? err.message : String(err)}`,
+      ],
+    }
+  }
+
+  // 9. Body transformers (designkit <style> prepend, etc.)
+  for (const transform of transformers) body = transform(body)
+
+  return { body, statuses, meta, warnings }
+}
+
+// ── Imports resolution ──────────────────────────────────────────────
+
+interface ImportResolveResult {
+  /** Rendered body per import name (empty string on failure). */
+  bodies: Record<string, string>
+  /** Flattened per-source statuses: `"<importName>.<sourceName>"`. */
+  statuses: Record<string, DataSourceStatus>
+  /** Warnings surfaced during import resolution (pre-prefixed). */
+  warnings: string[]
+}
+
+async function resolveImports(
+  imports: Record<string, ImportSpec> | undefined,
+  input: RenderInput,
+  state: RenderGraphState,
+  parentPath: string | undefined
+): Promise<ImportResolveResult> {
+  const bodies: Record<string, string> = {}
+  const statuses: Record<string, DataSourceStatus> = {}
+  const warnings: string[] = []
+  if (!imports) return { bodies, statuses, warnings }
+
+  // Depth check — uniform across all imports at this level.
+  if (state.depth >= MAX_IMPORT_DEPTH) {
+    for (const name of Object.keys(imports)) {
+      bodies[name] = ""
+      warnings.push(
+        `import "${name}": max depth ${MAX_IMPORT_DEPTH} reached; skipped${parentPath ? ` (at ${parentPath})` : ""}.`
+      )
+    }
+    return { bodies, statuses, warnings }
+  }
+
+  await Promise.all(
+    Object.entries(imports).map(async ([name, spec]) => {
+      // Cycle check — same template path already in the active chain.
+      if (state.visited.has(spec.template)) {
+        bodies[name] = ""
+        warnings.push(
+          `import "${name}": cycle detected at ${spec.template}; skipped.`
+        )
+        return
+      }
+
+      // Load the imported template text.
+      let raw: string
+      try {
+        raw = await readText(input.filesystem, spec.template)
+      } catch (err) {
+        bodies[name] = ""
+        warnings.push(
+          `import "${name}": cannot read ${spec.template}: ${err instanceof Error ? err.message : String(err)}`
+        )
+        return
+      }
+
+      // Nested render — fresh frontmatter + variables + dataSources,
+      // inherited filesystem / tool / engine / extensions / registry.
+      const sub = await renderWithGraph(
+        {
+          template: raw,
+          templatePath: spec.template,
+          variables: spec.variables,
+          filesystem: input.filesystem,
+          tool: input.tool,
+          toolRegistry: input.toolRegistry,
+          engine: input.engine,
+          extensions: input.extensions,
+        },
+        {
+          depth: state.depth + 1,
+          visited: new Set([...state.visited, spec.template]),
+        }
+      )
+
+      bodies[name] = sub.body
+      for (const [srcName, status] of Object.entries(sub.statuses)) {
+        statuses[`${name}.${srcName}`] = status
+      }
+      for (const w of sub.warnings) {
+        warnings.push(`import ${name}: ${w}`)
+      }
+    })
+  )
+
+  return { bodies, statuses, warnings }
+}
+
+function basename(path: string | undefined): string | undefined {
+  if (!path) return undefined
+  const last = path.split("/").pop() ?? path
+  return last.replace(/\.[^.]+$/, "")
+}

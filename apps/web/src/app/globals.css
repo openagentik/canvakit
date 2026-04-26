@@ -1,0 +1,151 @@
+@import "tailwindcss";
+
+:root {
+  --background: #0b0b0c;
+  --foreground: #f5f5f5;
+  --muted: #9b9b9b;
+  --accent: #a7f070;
+  --border: #232325;
+}
+
+/* Base element styles go in @layer base so Tailwind utility classes
+ * (text-black, text-white, …) win when they're set on a specific
+ * element — without this, unlayered rules beat utilities in the
+ * Tailwind-4 cascade and e.g. a button with `bg-[var(--accent)]
+ * text-black` renders with green text because of the global `a`
+ * color set below. */
+@layer base {
+  html,
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family:
+      ui-sans-serif,
+      system-ui,
+      -apple-system,
+      "Segoe UI",
+      sans-serif;
+  }
+
+  a {
+    color: var(--accent);
+  }
+
+  pre,
+  code {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.85rem;
+  }
+}
+
+/* Markdown-rendered spec content (react-markdown + remark-gfm).
+ * Deliberately scoped to `.canvakit-prose` — avoids affecting the
+ * rest of the app while giving the spec page proper docs typography. */
+.canvakit-prose {
+  color: var(--foreground);
+  line-height: 1.7;
+  font-size: 0.95rem;
+}
+
+.canvakit-prose > * + * {
+  margin-top: 1rem;
+}
+
+.canvakit-prose h1,
+.canvakit-prose h2,
+.canvakit-prose h3,
+.canvakit-prose h4 {
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--foreground);
+  scroll-margin-top: 5rem;
+}
+.canvakit-prose h1 { font-size: 2.25rem; margin-top: 2.5rem; }
+.canvakit-prose h2 { font-size: 1.5rem; margin-top: 2.5rem; padding-top: 1.25rem; border-top: 1px solid var(--border); }
+.canvakit-prose h3 { font-size: 1.15rem; margin-top: 2rem; }
+.canvakit-prose h4 { font-size: 1rem;    margin-top: 1.5rem; }
+.canvakit-prose > h1:first-child,
+.canvakit-prose > h2:first-child { margin-top: 0; border-top: none; padding-top: 0; }
+
+.canvakit-prose p,
+.canvakit-prose li {
+  color: var(--foreground);
+}
+
+.canvakit-prose a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  text-underline-offset: 2px;
+}
+.canvakit-prose a:hover { text-decoration-color: var(--accent); }
+
+.canvakit-prose ul,
+.canvakit-prose ol {
+  padding-left: 1.5rem;
+}
+.canvakit-prose ul { list-style: disc; }
+.canvakit-prose ol { list-style: decimal; }
+.canvakit-prose li + li { margin-top: 0.35rem; }
+
+.canvakit-prose strong { color: var(--foreground); font-weight: 600; }
+.canvakit-prose em     { color: color-mix(in srgb, var(--foreground) 85%, transparent); }
+
+/* Inline code */
+.canvakit-prose :not(pre) > code {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: color-mix(in srgb, var(--accent) 85%, white 15%);
+  padding: 0.15em 0.35em;
+  border-radius: 4px;
+  font-size: 0.88em;
+}
+
+/* Fenced code blocks */
+.canvakit-prose pre {
+  background: #0f0f11;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 1rem 1.15rem;
+  overflow-x: auto;
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+.canvakit-prose pre code {
+  color: #e8e8ec;
+  background: transparent;
+  padding: 0;
+  font-size: inherit;
+}
+
+.canvakit-prose blockquote {
+  border-left: 3px solid var(--accent);
+  padding: 0.25rem 1rem;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  border-radius: 0 6px 6px 0;
+}
+
+.canvakit-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  display: block;
+  overflow-x: auto;
+}
+.canvakit-prose th,
+.canvakit-prose td {
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.canvakit-prose th {
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  font-weight: 600;
+}
+
+.canvakit-prose hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 2.5rem 0;
+}

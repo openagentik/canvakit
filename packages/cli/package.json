@@ -1,0 +1,57 @@
+{
+  "name": "canvakit",
+  "version": "0.1.0",
+  "description": "Canvakit CLI — render, validate, and scaffold canvakit templates (template + data-source binding standard). Phase 1: render / validate / init. Publish lands in Phase 2.",
+  "type": "module",
+  "bin": {
+    "canvakit": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsx src/index.ts",
+    "start": "node dist/index.js",
+    "check-types": "tsc --noEmit",
+    "prepublishOnly": "pnpm build"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "canvakit",
+    "template",
+    "data-source",
+    "mustache",
+    "ai",
+    "mcp"
+  ],
+  "homepage": "https://canvakit.sh",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/canvakit/canvakit",
+    "directory": "apps/canvakit/cli"
+  },
+  "bugs": {
+    "url": "https://github.com/canvakit/canvakit/issues"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@canvakit/core": "workspace:*",
+    "chalk": "^5.6.2",
+    "commander": "^14.0.2"
+  },
+  "devDependencies": {
+    "@agstudio/tooling": "workspace:*",
+    "@types/node": "^25.1.0",
+    "tsup": "^8.5.1",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
