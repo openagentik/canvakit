@@ -1,5 +1,5 @@
 {
-  "name": "canvakit",
+  "name": "@canvakit/cli",
   "version": "0.1.0",
   "description": "Canvakit CLI — render, validate, and scaffold canvakit templates (template + data-source binding standard). Phase 1: render / validate / init. Publish lands in Phase 2.",
   "type": "module",
