@@ -217,6 +217,18 @@ contract). A runtime without filesystem sugar MAY emit `kind: file` as
 conversion in its `readFile` tool — the observed value in the context is
 identical.
 
+The resolved value lands at the source name. For a markdown file, frontmatter
+keys are flattened onto the resolved object alongside `$body`:
+
+```mustache
+<h1>{{roadmap.title}}</h1>          {{! frontmatter `title:` }}
+<p>{{roadmap.owner}}</p>            {{! frontmatter `owner:` }}
+<article>{{{roadmap.$body}}}</article>
+```
+
+For a CSV: `{{#roadmap.rows}}{{name}}{{/roadmap.rows}}`. For JSON / YAML: the
+parsed shape is exposed as-is under `roadmap`.
+
 ### `query` — shorthand for `tool` + `query`
 
 ```yaml
@@ -243,7 +255,23 @@ Fetch many files matching one or more globs; parse each by format; filter / sort
 - `fields` — project into a subset of parsed keys.
 
 Output: `[{ path, data }]` where `data` is the parsed content per the format
-contract.
+contract. **The entry is the iteration unit, not the parsed shape itself** —
+templates address fields through `data.<key>`, not at the top level. `path` is
+the source-relative file path (useful for links / debug).
+
+```mustache
+{{#tasks}}
+  <li>
+    <a href="/{{path}}">{{data.title}}</a>
+    — {{data.assignee}} ({{data.priority}})
+  </li>
+{{/tasks}}
+```
+
+For a markdown query, `data` is `{ ...frontmatter, $body }` — frontmatter keys
+are flattened on `data`, **not** nested under `data.frontmatter`. Use
+`{{data.title}}`, never `{{data.frontmatter.title}}`. For CSV the per-entry
+`data` is `{ columns, rows }`; for JSON / YAML it's the parsed shape as-is.
 
 Equivalent `tool` form:
 `{ kind: tool, ref: "query", params: { include, where, sort, limit, fields } }`.
@@ -270,6 +298,10 @@ completes with the remaining sources intact.
   2026-Q4).
 - **`kind: queryFiles`** (pre-v1) — remapped to `kind: query`. Bare directory
   paths become `<path>/**/*.md` for continuity. Same deprecation cadence.
+  **Iteration shape changed**: pre-v1 entries were `{ path, frontmatter }`; v1
+  entries are `{ path, data }` with frontmatter flattened on `data`. Templates
+  carrying `{{frontmatter.x}}` references must be updated to `{{data.x}}` — the
+  kind rewrite alone does not touch the body.
 
 ## Imports (composable canvases)
 
