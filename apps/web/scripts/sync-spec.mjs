@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const appRoot = resolve(here, "..")
-const src = resolve(appRoot, "../../../packages/canvakit/core/CANVAKIT.md")
+const src = resolve(appRoot, "../../packages/core/CANVAKIT.md")
 const destDir = join(appRoot, "public")
 const dest = join(destDir, "CANVAKIT.md")
 
