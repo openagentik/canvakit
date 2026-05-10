@@ -50,12 +50,12 @@
     "prepublishOnly": "pnpm build"
   },
   "dependencies": {
-    "@canvakit/core": "workspace:*",
-    "@agstudio/design-kit": "workspace:*"
+    "@agstudio/design-kit": "workspace:*",
+    "@canvakit/core": "workspace:*"
   },
   "devDependencies": {
     "@agstudio/tooling": "workspace:*",
-    "@types/node": "^25.1.0",
+    "@types/node": "^25.6.2",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",
     "vitest": "^3.2.4"

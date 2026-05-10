@@ -42,11 +42,11 @@
   "dependencies": {
     "@canvakit/core": "workspace:*",
     "chalk": "^5.6.2",
-    "commander": "^14.0.2"
+    "commander": "^14.0.3"
   },
   "devDependencies": {
     "@agstudio/tooling": "workspace:*",
-    "@types/node": "^25.1.0",
+    "@types/node": "^25.6.2",
     "tsup": "^8.5.1",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3"
