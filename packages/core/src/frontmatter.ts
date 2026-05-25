@@ -14,7 +14,7 @@
  */
 
 import matter from "gray-matter"
-import { parseDataSourcesFrontmatter } from "./data-sources.js"
+import { parseSourcesFrontmatter } from "./sources.js"
 import {
   templateFrontmatterSchema,
   type ParsedTemplate,
@@ -70,12 +70,12 @@ export function parseTemplate(raw: string, path?: string): ParseTemplateResult {
     rawFrontmatter.variables = variables
   }
 
-  // Normalise dataSources via the narrowing + legacy-rewrite parser.
+  // Normalise sources via the narrowing + legacy-rewrite parser.
   // Unknown / malformed sources are dropped with a warning in the
   // data-sources module — we don't re-raise here.
-  if (rawFrontmatter.dataSources !== undefined) {
-    const normalised = parseDataSourcesFrontmatter(rawFrontmatter.dataSources)
-    rawFrontmatter.dataSources = normalised
+  if (rawFrontmatter.sources !== undefined) {
+    const normalised = parseSourcesFrontmatter(rawFrontmatter.sources)
+    rawFrontmatter.sources = normalised
   }
 
   // Zod narrows type-wise, but .loose() means extras survive.

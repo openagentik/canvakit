@@ -71,10 +71,10 @@ export async function runValidate(
     console.log(chalk.bold("refreshEvery:"), fm.refreshEvery)
   }
 
-  const sources = fm.dataSources ?? {}
+  const sources = fm.sources ?? {}
   const names = Object.keys(sources)
   console.log(
-    chalk.bold("dataSources:"),
+    chalk.bold("sources:"),
     names.length === 0 ? "(none)" : `${names.length} declared`
   )
 

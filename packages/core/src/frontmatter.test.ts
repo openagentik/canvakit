@@ -71,14 +71,14 @@ body
   it("rewrites kind: integration → kind: tool with warning", () => {
     const raw = `---
 template: true
-dataSources:
+sources:
   mrr: { kind: integration, ref: stripe.mrr }
 ---
 body
 `
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
     const { template } = parseTemplate(raw)
-    expect(template?.frontmatter.dataSources?.mrr).toMatchObject({
+    expect(template?.frontmatter.sources?.mrr).toMatchObject({
       kind: "tool",
       ref: "stripe.mrr",
     })
@@ -89,14 +89,14 @@ body
   it("rewrites kind: queryFiles (bare path) → kind: query with markdown glob", () => {
     const raw = `---
 template: true
-dataSources:
+sources:
   tasks: { kind: queryFiles, path: /tasks }
 ---
 body
 `
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
     const { template } = parseTemplate(raw)
-    expect(template?.frontmatter.dataSources?.tasks).toMatchObject({
+    expect(template?.frontmatter.sources?.tasks).toMatchObject({
       kind: "query",
       include: "/tasks/**/*.md",
     })

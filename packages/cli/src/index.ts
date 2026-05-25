@@ -55,7 +55,7 @@ program
 program
   .command("validate <template>")
   .description(
-    "Parse a canvakit template, report identity + dataSource kinds, check file/query paths exist."
+    "Parse a canvakit template, report identity + source kinds, check file/query paths exist."
   )
   .action(async (template: string) => {
     const code = await runValidate(template)

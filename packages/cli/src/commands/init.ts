@@ -20,7 +20,7 @@ version: 0.1.0
 description: A starter canvakit template.
 variables:
   title: "Hello, canvakit"
-dataSources:
+sources:
   note:
     kind: static
     value: "Edit this template and re-run 'canvakit render' to see changes."

@@ -14,11 +14,11 @@
 
 // ── Spec types ──────────────────────────────────────────────────────
 export {
-  dataSourceSchema,
+  sourceSchema,
   templateFrontmatterSchema,
   type ContextMeta,
-  type DataSource,
-  type DataSourceStatus,
+  type Source,
+  type SourceStatus,
   type Engine,
   type FileSource,
   type ImportSpec,
@@ -48,13 +48,16 @@ export {
   type ParseTemplateResult,
 } from "./frontmatter.js"
 
+// ── Template body analysis (sidecar) ────────────────────────────────
+export { extractTopLevelReferences } from "./template-analysis.js"
+
 // ── Data-source resolution ──────────────────────────────────────────
 export {
-  parseDataSourcesFrontmatter,
-  resolveDataSource,
-  resolveDataSources,
+  parseSourcesFrontmatter,
+  resolveSource,
+  resolveSources,
   type ResolveContext,
-} from "./data-sources.js"
+} from "./sources.js"
 
 // ── Tool registry ───────────────────────────────────────────────────
 export {

@@ -57,19 +57,19 @@ imports:
     expect(result.body).toContain("<p>body</p>")
   })
 
-  it("each import resolves its own dataSources (isolation)", async () => {
+  it("each import resolves its own sources (isolation)", async () => {
     registerTool("mrr", async () => ({ amount: 42000 }))
     registerTool("flights", async () => ({ count: 3 }))
     const fs = memoryFs({
       "widgets/mrr.canvakit.html": `---
 template: true
-dataSources: { stats: { kind: tool, ref: mrr } }
+sources: { stats: { kind: tool, ref: mrr } }
 ---
 <div class="card">MRR {{stats.amount}}</div>
 `,
       "widgets/flights.canvakit.html": `---
 template: true
-dataSources: { stats: { kind: tool, ref: flights } }
+sources: { stats: { kind: tool, ref: flights } }
 ---
 <div class="card">Flights {{stats.count}}</div>
 `,

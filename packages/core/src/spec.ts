@@ -5,7 +5,7 @@
  * values, and precedence rules live in the spec; this file is the
  * TypeScript projection.
  *
- * Backward-compat note: `DataSource` includes the legacy `integration`
+ * Backward-compat note: `Source` includes the legacy `integration`
  * and `queryFiles` shapes so templates authored against Guilde's
  * pre-extraction format still parse. Both are rewritten to their v1
  * equivalents at parse time and removed in v2 (target: 2026-Q4).
@@ -40,10 +40,15 @@ export interface StaticSource {
  * Shorthand for `tool` + `readFile`. The resolver parses content by
  * extension into a shape defined by the format contract (see §Format
  * contract).
+ *
+ * `workspace` (optional) names a sibling filesystem to read from
+ * instead of the default render filesystem — see the doc comment on
+ * `QuerySource.workspace` for the resolution + permission semantics.
  */
 export interface FileSource {
   kind: "file"
   path: string
+  workspace?: string
 }
 
 /**
@@ -57,6 +62,16 @@ export interface FileSource {
  * `<dir>/**\/*.md` for back-compat with Guilde's markdown-only
  * `queryFiles` — emits a `console.warn` so authors migrate to explicit
  * globs.
+ *
+ * `workspace` (optional) routes the file read through a sibling
+ * workspace's filesystem instead of the canvas's default scope.
+ * Names a workspace slug or id — runtime resolution is delegated to
+ * the host's `ResolveContext.workspaceResolver`. Omit to read from
+ * the canvas's pinned workspace (which already composites in
+ * `/.guilde`, `/.organization`, …). Hosts that don't supply a
+ * `workspaceResolver` MUST surface the data source as
+ * `status: "error"` so authors don't silently get stale data from
+ * the default scope.
  */
 export interface QuerySource {
   kind: "query"
@@ -65,6 +80,7 @@ export interface QuerySource {
   sort?: string
   limit?: number
   fields?: ReadonlyArray<string>
+  workspace?: string
 }
 
 /** @deprecated v2 (2026-Q4) — use `{ kind: "tool", ref: "<namespace>.<name>" }`. */
@@ -82,9 +98,10 @@ export interface QueryFilesSource {
   sort?: string
   limit?: number
   fields?: ReadonlyArray<string>
+  workspace?: string
 }
 
-export type DataSource =
+export type Source =
   | ToolSource
   | StaticSource
   | FileSource
@@ -100,7 +117,7 @@ export type DataSource =
  * body is exposed under `{{{imports.<name>}}}` in the parent's
  * context.
  *
- * The imported template sees its own dataSources, its own variables,
+ * The imported template sees its own sources, its own variables,
  * its own designkit application, its own `_data` rehydration payload.
  * It inherits the parent's filesystem, tool registry, and render
  * extensions (so designkit tokens + CSS prelude propagate), but NOT
@@ -124,7 +141,7 @@ export interface ImportSpec {
  * callers can show "why did this value come back empty?" without
  * reading logs.
  */
-export type DataSourceStatus =
+export type SourceStatus =
   | { status: "ok"; sampleKeys?: ReadonlyArray<string>; count?: number }
   | { status: "missing"; reason: string }
   | { status: "error"; reason: string }
@@ -158,7 +175,7 @@ export interface TemplateFrontmatter {
   design?: string
   refreshEvery?: RefreshPolicy
   variables?: Record<string, unknown>
-  dataSources?: Record<string, DataSource>
+  sources?: Record<string, Source>
   imports?: Record<string, ImportSpec>
   // Anything else the author put in frontmatter — preserved.
   [extra: string]: unknown
@@ -198,7 +215,7 @@ export type Engine = (
  */
 export interface RenderResult {
   body: string
-  statuses: Record<string, DataSourceStatus>
+  statuses: Record<string, SourceStatus>
   meta: ContextMeta
 }
 
@@ -223,6 +240,7 @@ const fileSourceSchema = z
   .object({
     kind: z.literal("file"),
     path: z.string().min(1),
+    workspace: z.string().min(1).optional(),
   })
   .loose()
 
@@ -239,6 +257,7 @@ const querySourceSchema = z
     sort: z.string().optional(),
     limit: z.number().int().positive().optional(),
     fields: z.array(z.string()).optional(),
+    workspace: z.string().min(1).optional(),
   })
   .loose()
 
@@ -259,10 +278,11 @@ const queryFilesSourceSchema = z
     sort: z.string().optional(),
     limit: z.number().int().positive().optional(),
     fields: z.array(z.string()).optional(),
+    workspace: z.string().min(1).optional(),
   })
   .loose()
 
-export const dataSourceSchema = z.discriminatedUnion("kind", [
+export const sourceSchema = z.discriminatedUnion("kind", [
   toolSourceSchema,
   staticSourceSchema,
   fileSourceSchema,
@@ -294,7 +314,7 @@ export const templateFrontmatterSchema = z
     design: z.string().optional(),
     refreshEvery: refreshPolicySchema.optional(),
     variables: z.record(z.string(), z.unknown()).optional(),
-    dataSources: z.record(z.string(), dataSourceSchema).optional(),
+    sources: z.record(z.string(), sourceSchema).optional(),
     imports: z.record(z.string(), importSpecSchema).optional(),
   })
   .loose()

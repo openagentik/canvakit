@@ -5,7 +5,7 @@ import "./globals.css"
 export const metadata: Metadata = {
   title: "canvakit.sh — template + data-source standard",
   description:
-    "Canvakit is an open standard for templates bound to data sources. One template + one dataSources map + a render engine. Ship UI + data as a single declarative artifact.",
+    "Canvakit is an open standard for templates bound to data sources. One template + one sources map + a render engine. Ship UI + data as a single declarative artifact.",
 }
 
 export default function RootLayout({

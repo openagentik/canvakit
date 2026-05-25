@@ -4,7 +4,7 @@ description:
   Author Canvakit canvas templates — frontmatter-declared data sources bound to
   a Mustache body that renders HTML. Use when an operator needs to create, edit,
   or re-render a canvas in the guild workspace.
-version: 0.1.0
+version: 0.3.0
 tags:
   - canvas
   - canvakit
@@ -93,7 +93,7 @@ variables:
 | `static` | inline literal (good for defaults / mocks)          | `value`                    |
 | `query`  | glob + frontmatter filter over many workspace files | `include`, `where`, `sort` |
 
-A source resolves to the key under `dataSources:` — e.g. `{{mrr.current}}` means
+A source resolves to the key under `sources:` — e.g. `{{mrr.current}}` means
 "read `current` from the `mrr` source result".
 
 ### How query results are shaped (important)
@@ -103,7 +103,7 @@ A source resolves to the key under `dataSources:` — e.g. `{{mrr.current}}` mea
 `data`, **not** under a separate `frontmatter` key.
 
 ```yaml
-dataSources:
+sources:
   tasks:
     kind: query
     include: tasks/**/*.md
@@ -149,10 +149,11 @@ Mustache access — use `data.<field>`:
 ```
 
 For `kind: file` reading a single markdown, the parsed frontmatter is spread
-directly into the source value (no `data` wrapper):
+directly into the source value (no `data` wrapper). The body is exposed twice:
+`$body` is the raw markdown text, `$html` is the same body pre-rendered to HTML.
 
 ```yaml
-dataSources:
+sources:
   readme:
     kind: file
     path: README.md
@@ -161,8 +162,133 @@ dataSources:
 ```mustache
 {{!-- ✅ frontmatter fields are at the top level for kind: file --}}
 <h1>{{readme.title}}</h1>
-<article>{{readme.$body}}</article>
+
+{{!-- ✅ render markdown as real DOM (headings, lists, tables) --}}
+<article>{{{readme.$html}}}</article>
+
+{{!-- raw markdown text — use only when you actually want to print it as text --}}
+<pre>{{readme.$body}}</pre>
 ```
+
+The triple mustache `{{{ }}}` is required for `$html` — double `{{ }}` escapes
+the HTML and you'll see `&lt;h1&gt;` in the page.
+
+For `kind: query` results, the same `$html` is available on each entry's `data`:
+`{{{tasks.data.$html}}}` inside a `{{#tasks}}…{{/tasks}}` loop.
+
+### Format contract — what each file extension binds to
+
+`kind: file` (and each `kind: query` entry's `data`) parses the file by
+extension into a uniform shape. Pick the right field for the file you're reading
+— using `$html` on a `.txt` or `$body` on a `.json` returns empty.
+
+| Extension           | Parsed shape                                           | Body access                                |
+| ------------------- | ------------------------------------------------------ | ------------------------------------------ |
+| `.md` / `.markdown` | `{ ...frontmatter, $body, $html }`                     | `{{{x.$html}}}` (or raw via `{{x.$body}}`) |
+| `.json`             | Parsed JSON (any shape)                                | drill into fields: `{{x.user.email}}`      |
+| `.yaml` / `.yml`    | Parsed YAML (any shape)                                | drill into fields                          |
+| `.csv` / `.tsv`     | `{ columns: string[], rows: Record<string,string>[] }` | `{{#x.rows}}{{name}}{{/x.rows}}`           |
+| `.html` / `.htm`    | `{ $text: string }`                                    | `{{{x.$text}}}`                            |
+| `.txt`              | `{ $text: string }`                                    | `{{x.$text}}` (raw text, not HTML)         |
+| (anything else)     | `{ $text: string }`                                    | `{{x.$text}}`                              |
+
+Common mistake: using `{{{x.$html}}}` on a `.txt` file returns empty — `.txt`
+has no `$html`. Use `{{x.$text}}` (or `{{{x.$text}}}` if you want the engine to
+skip HTML-escaping).
+
+### Graceful empty states — use inverted sections, never blank canvases
+
+A source that fails to resolve (missing file, empty array, null tool result)
+renders every reference to it as an empty string. If the body has no fallback
+the canvas looks broken. Wrap optional content in a `{{#x}}…{{/x}}` /
+`{{^x}}…{{/x}}` pair so the reader sees a real "no data yet" message.
+
+```mustache
+{{!-- ✅ explicit empty state when readme is missing --}}
+{{#readme.$body}}
+  <article>{{{readme.$html}}}</article>
+{{/readme.$body}}
+{{^readme.$body}}
+  <p class="empty">No README.md in this workspace yet.</p>
+{{/readme.$body}}
+
+{{!-- ✅ array sources: iterate when present, empty-state when not --}}
+{{#tasks.length}}
+  <ul>{{#tasks}}<li>{{data.title}}</li>{{/tasks}}</ul>
+{{/tasks.length}}
+{{^tasks.length}}
+  <p class="empty">No tasks found in /tasks.</p>
+{{/tasks.length}}
+```
+
+The renderCanvas tool surfaces per-source status (`ok` / `missing` / `error`) in
+its result — but a clean empty-state in the body is what the human sees.
+
+### Debug hook — always include a hidden `_data` dump while iterating
+
+`_data` is the full pre-rendered context serialised as JSON (script-safe).
+Including it in HTML comments costs nothing in production and saves hours when a
+binding silently goes empty.
+
+```mustache
+<!-- canvakit-debug: full render context. Inspect via View Source. -->
+<!--
+{{{_data}}}
+-->
+```
+
+You can also expose it on a hidden `<script>` tag to inspect via DevTools:
+
+```html
+<script type="application/json" id="canvakit-debug" hidden>
+  {{{_data}}}
+</script>
+```
+
+When a render comes back empty, open the source and you'll see immediately
+whether the source resolved (`"readme": { "title": "...", "$body": "..." }`) or
+didn't (no `readme` key at all → missing `sources:` entry).
+
+### Default `<style>` snippet for designkit tokens
+
+The Tailwind bridge auto-injects a theme config that maps `bg-primary` /
+`text-ink` etc. onto designkit CSS variables. If you'd rather work in plain CSS,
+drop this block at the top of your body — it mirrors the bridge's fallbacks so
+the canvas renders cleanly even when no DESIGN.md is active:
+
+```html
+<style>
+  :root {
+    --color-primary: var(--color-primary, #6366f1);
+    --color-surface: var(--color-surface, #ffffff);
+    --color-surface-muted: var(--color-surface-muted, #f8fafc);
+    --color-ink: var(--color-ink, #0f172a);
+    --color-ink-muted: var(--color-ink-muted, #64748b);
+    --color-accent: var(--color-accent, #ec4899);
+    --color-border: var(--color-border, #e2e8f0);
+    --font-heading: var(--font-h1-family, ui-sans-serif, system-ui, sans-serif);
+    --font-body: var(
+      --font-body-md-family,
+      ui-sans-serif,
+      system-ui,
+      sans-serif
+    );
+    --font-mono: var(
+      --font-mono-family,
+      ui-monospace,
+      SFMono-Regular,
+      monospace
+    );
+    --spacing-md: var(--spacing-md, 1rem);
+    --rounded-md: var(--rounded-md, 0.5rem);
+    --shadow-md: var(--shadow-md, 0 4px 6px -1px rgb(0 0 0 / 0.1));
+  }
+</style>
+```
+
+When the guild's active DESIGN.md re-themes the canvas, the bridge's `:root`
+block (appended at end of body) overrides these defaults via the cascade. You
+don't have to re-render.
 
 ### Rendering tool results — Mustache doesn't auto-stringify
 
@@ -171,7 +297,7 @@ dataSources:
 `[object Object]`. Always either drill into specific fields or iterate sections.
 
 ```yaml
-dataSources:
+sources:
   query:
     kind: tool
     ref: supabase.execute_sql
@@ -316,6 +442,24 @@ re-render.
 - ❌ Skipping `template: true`. Tooling rejects the file.
 - ❌ Using `{{!comments}}` for structure — Mustache comments are removed at
   render time; documentation goes in `description`.
+- ❌ **Literal `{{`, `}}`, `{{{`, `}}}` in JavaScript / CSS / text inside the
+  body.** Mustache scans the whole body for these delimiters — it doesn't know
+  about JS string context, so `if (s.startsWith('{{{'))` makes the parser hunt
+  for a matching `}}}`, never find one, and throw. The render comes back with
+  `success: false, error: "engine render failed: …"`. To detect an unfilled
+  placeholder, render the source into a sentinel-checked variable instead:
+
+  ```mustache
+  {{!-- ❌ explodes Mustache --}}
+  <script>if (raw.startsWith('{{{')) showEmpty()</script>
+
+  {{!-- ✅ use the empty-section / inverted-section pattern --}}
+  {{#doc.$body}}<article>{{{doc.$html}}}</article>{{/doc.$body}}
+  {{^doc.$body}}<p class="empty">No content.</p>{{/doc.$body}}
+  ```
+
+  If you really need the literal `{{` to appear in the rendered output (e.g.
+  shipping documentation about Mustache), use HTML entities: `&#123;&#123;`.
 
 ## Designkit integration
 

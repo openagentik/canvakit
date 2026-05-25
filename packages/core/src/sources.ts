@@ -1,7 +1,7 @@
 /**
  * Data-source orchestration.
  *
- * `resolveDataSources` takes a validated `dataSources` map, runs every
+ * `resolveSources` takes a validated `sources` map, runs every
  * entry through its resolver in parallel, and returns:
  *   - `values`: the raw resolved data, keyed by source name — this is
  *     what the render pipeline spreads into the Mustache context
@@ -11,7 +11,7 @@
  * captures the reason). Never throws. Render completes even if several
  * sources fail.
  *
- * `parseDataSourcesFrontmatter` is defensive — it consumes `unknown`
+ * `parseSourcesFrontmatter` is defensive — it consumes `unknown`
  * (YAML is untyped), narrows via Zod, and rewrites legacy shapes
  * (`kind: integration` → `kind: tool`; `kind: queryFiles` →
  * `kind: query`). Legacy forms are accepted in v1 with `console.warn`
@@ -25,9 +25,9 @@ import { resolveTool } from "./resolvers/tool.js"
 import type { FilesystemLike } from "./filesystem.js"
 import type { ToolContext, ToolRegistry } from "./registry.js"
 import {
-  dataSourceSchema,
-  type DataSource,
-  type DataSourceStatus,
+  sourceSchema,
+  type Source,
+  type SourceStatus,
   type FileSource,
   type QuerySource,
   type StaticSource,
@@ -48,18 +48,44 @@ export interface ResolveContext {
    * clobbering each other.
    */
   toolRegistry?: ToolRegistry
+  /**
+   * Lazy resolver for `file` / `query` data sources that name an
+   * explicit `workspace`. The host is responsible for:
+   *   - resolving the workspace slug or id to a `FilesystemLike`,
+   *   - enforcing access control (the caller MUST have read access
+   *     to the target workspace) — throw or return `null` on denial,
+   *   - caching the result for the duration of the render call so
+   *     multiple data sources referencing the same workspace don't
+   *     re-initialize the filesystem.
+   *
+   * When omitted, sources that specify `workspace` are surfaced as
+   * `status: "error"` with a "cross-workspace not configured"
+   * reason — this is intentional so authors don't silently see
+   * data from the wrong scope.
+   */
+  workspaceResolver?: (workspace: string) => Promise<FilesystemLike | null>
 }
 
-export async function resolveDataSource(
-  source: DataSource,
+export async function resolveSource(
+  source: Source,
   ctx: ResolveContext
-): Promise<{ value: unknown; status: DataSourceStatus }> {
+): Promise<{ value: unknown; status: SourceStatus }> {
   try {
-    // Rewrite in case a caller invokes resolveDataSource directly with
+    // Rewrite in case a caller invokes resolveSource directly with
     // a legacy-shaped source — belt-and-suspenders; the parser already
     // normalises frontmatter-declared sources at parse time.
     const v1 = normalizeToV1(source)
-    const value = await dispatchV1(v1, ctx)
+    // Cross-workspace selector: when a `file`/`query` source names an
+    // explicit `workspace`, swap the filesystem for THAT source only.
+    // The default `ctx.fs` (the canvas's pinned workspace) remains
+    // untouched so sibling sources without a `workspace` field still
+    // resolve against the canvas's own scope. Permission / lookup is
+    // the host's job — see `ResolveContext.workspaceResolver` doc.
+    const sourceCtx = await resolveSourceContext(v1, ctx)
+    if (sourceCtx.outcome === "error") {
+      return { value: null, status: sourceCtx.status }
+    }
+    const value = await dispatchV1(v1, sourceCtx.ctx)
     if (value === null || value === undefined) {
       return {
         value: null,
@@ -74,26 +100,71 @@ export async function resolveDataSource(
 }
 
 /**
- * Resolve a whole `dataSources` map in parallel. Returns both the
+ * Swap `ctx.fs` for the cross-workspace target when a `file` / `query`
+ * source declares `workspace`. Returns an error status when the source
+ * asks for a workspace but the host didn't wire a resolver, or when
+ * the resolver returned null (= access denied / not found) — caller
+ * propagates the status instead of falling through to the default fs,
+ * which would silently render the wrong data.
+ *
+ * Tool / static sources don't read the filesystem, so the swap is
+ * skipped for them.
+ */
+async function resolveSourceContext(
+  source: V1Source,
+  ctx: ResolveContext
+): Promise<
+  | { outcome: "ok"; ctx: ResolveContext }
+  | { outcome: "error"; status: SourceStatus }
+> {
+  if (source.kind !== "file" && source.kind !== "query") {
+    return { outcome: "ok", ctx }
+  }
+  const workspace = source.workspace
+  if (!workspace) return { outcome: "ok", ctx }
+  if (!ctx.workspaceResolver) {
+    return {
+      outcome: "error",
+      status: {
+        status: "error",
+        reason: `data source declared workspace: "${workspace}" but host did not configure a workspaceResolver — cross-workspace data is not enabled in this runtime.`,
+      },
+    }
+  }
+  const fs = await ctx.workspaceResolver(workspace)
+  if (!fs) {
+    return {
+      outcome: "error",
+      status: {
+        status: "error",
+        reason: `workspace "${workspace}" is not accessible (caller may lack permission, or the workspace does not exist).`,
+      },
+    }
+  }
+  return { outcome: "ok", ctx: { ...ctx, fs } }
+}
+
+/**
+ * Resolve a whole `sources` map in parallel. Returns both the
  * values (spread into the Mustache context) and the per-source status
  * report (surfaced by the render result).
  */
-export async function resolveDataSources(
-  sources: Record<string, DataSource> | undefined,
+export async function resolveSources(
+  sources: Record<string, Source> | undefined,
   ctx: ResolveContext
 ): Promise<{
   values: Record<string, unknown>
-  statuses: Record<string, DataSourceStatus>
+  statuses: Record<string, SourceStatus>
 }> {
   if (!sources) return { values: {}, statuses: {} }
   const entries = await Promise.all(
     Object.entries(sources).map(async ([key, source]) => {
-      const { value, status } = await resolveDataSource(source, ctx)
+      const { value, status } = await resolveSource(source, ctx)
       return [key, value, status] as const
     })
   )
   const values: Record<string, unknown> = {}
-  const statuses: Record<string, DataSourceStatus> = {}
+  const statuses: Record<string, SourceStatus> = {}
   for (const [key, value, status] of entries) {
     values[key] = value
     statuses[key] = status
@@ -103,7 +174,7 @@ export async function resolveDataSources(
 
 // ── Legacy → v1 rewrite ─────────────────────────────────────────────
 //
-// The rewrite happens at PARSE time (here in parseDataSourcesFrontmatter
+// The rewrite happens at PARSE time (here in parseSourcesFrontmatter
 // below) so the frontmatter stored on the parsed template already
 // carries v1 shapes — tools that inspect a template (the gallery, the
 // validate command, observability) see the normalised form. Runtime
@@ -114,7 +185,7 @@ export async function resolveDataSources(
 
 type V1Source = ToolSource | StaticSource | FileSource | QuerySource
 
-function normalizeToV1(source: DataSource): V1Source {
+function normalizeToV1(source: Source): V1Source {
   if (source.kind === "integration") {
     if (!warnedIntegration.has(source.ref)) {
       console.warn(
@@ -142,6 +213,7 @@ function normalizeToV1(source: DataSource): V1Source {
       sort: source.sort,
       limit: source.limit,
       fields: source.fields,
+      workspace: source.workspace,
     }
   }
   return source
@@ -206,15 +278,15 @@ function describeOk(value: unknown): { sampleKeys?: string[]; count?: number } {
  * us `unknown`. Narrows + drops unrecognised entries with a warning
  * instead of crashing the render.
  */
-export function parseDataSourcesFrontmatter(
+export function parseSourcesFrontmatter(
   raw: unknown
-): Record<string, DataSource> | undefined {
+): Record<string, Source> | undefined {
   if (!raw || typeof raw !== "object") return undefined
-  const out: Record<string, DataSource> = {}
+  const out: Record<string, Source> = {}
   for (const [key, rawSource] of Object.entries(
     raw as Record<string, unknown>
   )) {
-    const parsed = dataSourceSchema.safeParse(rawSource)
+    const parsed = sourceSchema.safeParse(rawSource)
     if (!parsed.success) {
       console.warn(
         `[canvakit] dropping malformed data source "${key}":`,

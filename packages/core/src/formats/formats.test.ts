@@ -86,6 +86,14 @@ describe("parseMd", () => {
     const doc = parseMd("Just a body") as Record<string, unknown>
     expect(doc.$body).toBe("Just a body")
   })
+
+  it("exposes rendered HTML under $html", () => {
+    const raw = "---\ntitle: x\n---\n# Heading\n\n- a\n- b"
+    const doc = parseMd(raw) as Record<string, unknown>
+    expect(doc.$html).toContain("<h1")
+    expect(doc.$html).toContain("Heading")
+    expect(doc.$html).toContain("<li>a</li>")
+  })
 })
 
 describe("parseText", () => {

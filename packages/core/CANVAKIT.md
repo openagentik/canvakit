@@ -86,7 +86,7 @@ refreshEvery: manual # manual | <duration> | on-tool-change
 # ── Data ──────────────────────────────────────────────────────
 variables: # authored defaults; overridable by caller
   <string>: <any>
-dataSources: # the binding layer
+sources: # the binding layer
   <name>:
     kind: tool | static | file | query
     # kind-specific fields — see §Data source kinds
@@ -282,7 +282,7 @@ Every resolution reports a status — runtimes MUST surface this so authors can
 debug "empty render" cases without log-diving.
 
 ```typescript
-type DataSourceStatus =
+type SourceStatus =
   | { status: "ok"; sampleKeys?: string[]; count?: number }
   | { status: "missing"; reason: string }
   | { status: "error"; reason: string }
@@ -314,14 +314,14 @@ imports:
   header:
     template: parts/header.canvakit.html # no variables — pure partial
   mrr:
-    template: widgets/mrr-card.canvakit.html # reusable widget, own dataSources
+    template: widgets/mrr-card.canvakit.html # reusable widget, own sources
     variables: { period: "Q2 2026" }
 ```
 
 Semantics:
 
 - Each import is a **full nested render** — its own frontmatter parse, its own
-  `dataSources` resolution, its own engine pass, its own `_data` payload.
+  `sources` resolution, its own engine pass, its own `_data` payload.
 - Imports **inherit** the parent's filesystem, tool registry, and render
   extensions (so `@canvakit/designkit` themes children automatically).
 - Imports **do not inherit** the parent's `variables` or resolved sources —
@@ -339,7 +339,7 @@ Semantics:
 ### Use cases
 
 - **Shared layout fragments** (header, footer, nav) — imports with no variables
-  and no dataSources act as partials.
+  and no sources act as partials.
 - **Reusable widgets** (a stripe-mrr-card, a flights-card) — self-contained
   canvases composed into dashboards. Each re-renders against fresh tool data
   when its ref is re-invoked; the parent doesn't need to know.
@@ -379,7 +379,7 @@ to the engine. Precedence (lowest to highest):
 
 1. Template-declared `variables` defaults
 2. Caller-provided `variables` overrides
-3. Resolved `dataSources` (wins — the dynamic data is the point)
+3. Resolved `sources` (wins — the dynamic data is the point)
 
 Plus these well-known roots:
 
@@ -397,7 +397,7 @@ Plus these well-known roots:
 - **`renderedAt`** — alias for `$meta.renderedAt` exposed at the top level for
   older templates.
 
-A caller-provided `variables` key that shadows a `dataSources` name is silently
+A caller-provided `variables` key that shadows a `sources` name is silently
 replaced by the source (the dynamic value wins). Runtimes SHOULD emit a warning
 so the collision is visible.
 
@@ -450,7 +450,7 @@ to any runtime that implements the tool registry. The frontmatter becomes a
 declaration of tool dependencies:
 
 ```yaml
-dataSources:
+sources:
   flights: { kind: tool, ref: searchFlights, params: { ... } }
   mrr: { kind: tool, ref: stripe.mrr, params: { ... } }
 ```
@@ -503,7 +503,7 @@ Per the consumer-behavior convention inherited from DESIGN.md:
 | ------------------------------------------- | ------------------------------------------------- |
 | Unknown frontmatter key                     | Preserve (round-trip); do not error.              |
 | Missing `template: true` marker             | Warn; render anyway.                              |
-| Unknown `dataSources` kind                  | Drop with warning; other sources still render.    |
+| Unknown `sources` kind                      | Drop with warning; other sources still render.    |
 | Malformed source fields                     | Drop with warning; status reports the issue.      |
 | Missing / unreadable file for `file` source | Source status becomes `missing`; value is `null`. |
 | Unregistered tool ref                       | Source status becomes `missing`; value is `null`. |

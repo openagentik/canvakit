@@ -84,7 +84,7 @@ export default async function TemplateDetailPage({
           data sources
         </h2>
         <ul className="space-y-2">
-          {Object.entries(fm.dataSources ?? {}).map(([name, source]) => (
+          {Object.entries(fm.sources ?? {}).map(([name, source]) => (
             <li
               key={name}
               className="border border-[var(--border)] rounded-md p-3 font-mono text-xs"

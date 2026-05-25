@@ -22,7 +22,7 @@ const STARTER_TEMPLATE = `---
 template: true
 name: themed-flights
 version: 0.1.0
-dataSources:
+sources:
   flights:
     kind: tool
     ref: searchFlights

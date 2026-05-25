@@ -4,7 +4,7 @@
  * ```
  *  parse template (frontmatter + body)
  *    ↓
- *  ┌─ resolveDataSources()  ─ parallel ─
+ *  ┌─ resolveSources()  ─ parallel ─
  *  └─ resolveImports()      ─ parallel ─ (each is an isolated render)
  *    ↓
  *  merge context: variables ← overrides ← resolved sources + $meta + imports + extensions + _data
@@ -22,7 +22,7 @@
  * test harness a one-liner.
  *
  * Imports are isolated nested renders: each gets its own frontmatter
- * parse + dataSource resolution + engine pass, inheriting the parent's
+ * parse + source resolution + engine pass, inheriting the parent's
  * filesystem, tool registry, and extensions. Cycles + deep chains are
  * rejected with a warning so a malformed template graph can't hang the
  * pipeline.
@@ -33,16 +33,31 @@
  * roots (`$design`, future: `$experiment`, etc.).
  */
 
-import { resolveDataSources } from "./data-sources.js"
+import { resolveSources } from "./sources.js"
 import { mustacheEngine } from "./engines/mustache.js"
 import { parseTemplate } from "./frontmatter.js"
 import { readText } from "./filesystem.js"
 import { safeJsonForScriptEmbed } from "./safe-json.js"
+import { extractTopLevelReferences } from "./template-analysis.js"
+
+/**
+ * Roots the render pipeline attaches to every context — templates can
+ * reference these without declaring anything. The undeclared-reference
+ * warning skips these so we don't spam authors about built-ins.
+ */
+const WELL_KNOWN_CONTEXT_ROOTS: ReadonlySet<string> = new Set([
+  "renderedAt",
+  "$meta",
+  "imports",
+  "_data",
+  "$design",
+  "path",
+])
 import type { FilesystemLike } from "./filesystem.js"
 import type { ToolContext, ToolRegistry } from "./registry.js"
 import type {
   ContextMeta,
-  DataSourceStatus,
+  SourceStatus,
   Engine,
   ImportSpec,
   ParsedTemplate,
@@ -85,6 +100,18 @@ export interface RenderInput {
    * tool refs in every imported template too.
    */
   toolRegistry?: ToolRegistry
+  /**
+   * Lazy resolver for `file` / `query` sources that name an explicit
+   * `workspace`. See `ResolveContext.workspaceResolver` in
+   * data-sources.ts for the contract (lookup, permission, caching).
+   * Omitted = cross-workspace sources surface as `status: "error"`
+   * with an explicit "not configured" reason — chosen over silent
+   * fallback so authors don't see data from the wrong scope.
+   *
+   * Inherits into nested imports so a parent's cross-workspace
+   * grants apply to imported templates too.
+   */
+  workspaceResolver?: (workspace: string) => Promise<FilesystemLike | null>
   /**
    * Engine to use. Defaults to Mustache. Pass a different engine for
    * Handlebars, MDX, etc. once those packages land.
@@ -170,10 +197,11 @@ async function renderWithGraph(
   // 3. Resolve data sources + imports in parallel — both are
   //    independent of the body and of each other.
   const [sourceResult, importResult] = await Promise.all([
-    resolveDataSources(template.frontmatter.dataSources, {
+    resolveSources(template.frontmatter.sources, {
       fs: input.filesystem,
       tool: toolCtx,
       toolRegistry: input.toolRegistry,
+      workspaceResolver: input.workspaceResolver,
     }),
     resolveImports(
       template.frontmatter.imports,
@@ -184,7 +212,7 @@ async function renderWithGraph(
   ])
 
   const { values: resolvedSources, statuses: sourceStatuses } = sourceResult
-  const statuses: Record<string, DataSourceStatus> = { ...sourceStatuses }
+  const statuses: Record<string, SourceStatus> = { ...sourceStatuses }
   for (const [key, status] of Object.entries(importResult.statuses)) {
     // Prefix imported sources with the import name to keep them
     // distinct from the parent's own sources (e.g. `mrrCard.stripe`).
@@ -200,7 +228,33 @@ async function renderWithGraph(
   )
   if (collisions.length > 0) {
     warnings.push(
-      `variables shadowed by dataSources: ${collisions.join(", ")} — the dataSource value wins. Rename either side if the variable was intentional.`
+      `variables shadowed by sources: ${collisions.join(", ")} — the source value wins. Rename either side if the variable was intentional.`
+    )
+  }
+
+  // 4b. Detect body references that aren't declared anywhere. This is
+  //     the #1 cause of "the body renders empty so the engine must be
+  //     broken" spirals: authors write `{{doc.title}}` then forget to
+  //     add `sources: { doc: { kind: file, … } }`. Mustache happily
+  //     renders an empty string, the agent sees nothing, panics. Flag
+  //     it loudly so the author gets actionable feedback at render
+  //     time. Tool sources resolve to a value too, so anything that
+  //     ended up in `resolvedSources` counts as declared.
+  const declared = new Set<string>([
+    ...sourceNames,
+    ...Object.keys(variableDefaults),
+    ...Object.keys(input.variables ?? {}),
+    ...WELL_KNOWN_CONTEXT_ROOTS,
+  ])
+  const undeclared = extractTopLevelReferences(template.body).filter(
+    r => !declared.has(r)
+  )
+  if (undeclared.length > 0) {
+    const sample = undeclared[0] as string
+    warnings.push(
+      `body references undeclared identifier(s): ${undeclared.map(s => `\`${s}\``).join(", ")}. ` +
+        `Declare under \`sources:\` in frontmatter (e.g. \`sources: { ${sample}: { kind: file, path: "..." } }\`) ` +
+        `or pass via \`variables\` at render time. Without a declaration, these placeholders render as empty strings.`
     )
   }
 
@@ -267,7 +321,7 @@ interface ImportResolveResult {
   /** Rendered body per import name (empty string on failure). */
   bodies: Record<string, string>
   /** Flattened per-source statuses: `"<importName>.<sourceName>"`. */
-  statuses: Record<string, DataSourceStatus>
+  statuses: Record<string, SourceStatus>
   /** Warnings surfaced during import resolution (pre-prefixed). */
   warnings: string[]
 }
@@ -279,7 +333,7 @@ async function resolveImports(
   parentPath: string | undefined
 ): Promise<ImportResolveResult> {
   const bodies: Record<string, string> = {}
-  const statuses: Record<string, DataSourceStatus> = {}
+  const statuses: Record<string, SourceStatus> = {}
   const warnings: string[] = []
   if (!imports) return { bodies, statuses, warnings }
 
@@ -317,8 +371,10 @@ async function resolveImports(
         return
       }
 
-      // Nested render — fresh frontmatter + variables + dataSources,
-      // inherited filesystem / tool / engine / extensions / registry.
+      // Nested render — fresh frontmatter + variables + sources,
+      // inherited filesystem / tool / engine / extensions / registry /
+      // workspaceResolver (so cross-workspace data grants propagate
+      // into composed templates the same way the tool registry does).
       const sub = await renderWithGraph(
         {
           template: raw,
@@ -327,6 +383,7 @@ async function resolveImports(
           filesystem: input.filesystem,
           tool: input.tool,
           toolRegistry: input.toolRegistry,
+          workspaceResolver: input.workspaceResolver,
           engine: input.engine,
           extensions: input.extensions,
         },

@@ -59,7 +59,7 @@ describe("render (end-to-end)", () => {
 template: true
 name: dashboard
 version: 1.0.0
-dataSources:
+sources:
   flights:
     kind: tool
     ref: searchFlights
@@ -87,7 +87,7 @@ dataSources:
   it("surfaces missing status when a tool ref has no resolver", async () => {
     const template = `---
 template: true
-dataSources:
+sources:
   x: { kind: tool, ref: notRegistered }
 ---
 <p>{{x}}</p>
@@ -96,20 +96,62 @@ dataSources:
     expect(result.statuses.x?.status).toBe("missing")
   })
 
+  it("warns when body references undeclared identifiers", async () => {
+    const template = `---
+template: true
+---
+<h1>{{doc.title}}</h1>
+<article>{{{doc.$body}}}</article>
+`
+    const result = await render({ template, filesystem: memoryFs({}) })
+    expect(
+      result.warnings.some(w =>
+        /body references undeclared identifier\(s\):.*\bdoc\b/.test(w)
+      )
+    ).toBe(true)
+  })
+
+  it("does NOT warn when references match declared sources or variables", async () => {
+    registerTool("srcA", async () => ({ title: "ok" }))
+    const template = `---
+template: true
+variables: { period: last-30d }
+sources: { srcA: { kind: tool, ref: srcA } }
+---
+{{srcA.title}} {{period}} {{renderedAt}} {{$meta.templatePath}}
+`
+    const result = await render({ template, filesystem: memoryFs({}) })
+    expect(result.warnings.some(w => /undeclared identifier/.test(w))).toBe(
+      false
+    )
+  })
+
+  it("does NOT warn about references inside a section block", async () => {
+    registerTool("tasks", async () => [{ title: "a" }, { title: "b" }])
+    const template = `---
+template: true
+sources: { tasks: { kind: tool, ref: tasks } }
+---
+{{#tasks}}<li>{{title}}</li>{{/tasks}}
+`
+    const result = await render({ template, filesystem: memoryFs({}) })
+    expect(result.warnings.some(w => /undeclared identifier/.test(w))).toBe(
+      false
+    )
+  })
+
   it("resolved sources override variable defaults (collision warning)", async () => {
     registerTool("srcA", async () => "from-source")
     const template = `---
 template: true
 variables: { srcA: from-variables }
-dataSources: { srcA: { kind: tool, ref: srcA } }
+sources: { srcA: { kind: tool, ref: srcA } }
 ---
 {{srcA}}
 `
     const result = await render({ template, filesystem: memoryFs({}) })
     expect(result.body.trim()).toBe("from-source")
-    expect(result.warnings.some(w => /shadowed by dataSources/.test(w))).toBe(
-      true
-    )
+    expect(result.warnings.some(w => /shadowed by sources/.test(w))).toBe(true)
   })
 
   it("caller variables override template defaults but lose to sources", async () => {
@@ -117,7 +159,7 @@ dataSources: { srcA: { kind: tool, ref: srcA } }
     const template = `---
 template: true
 variables: { a: default-a, b: default-b }
-dataSources: { a: { kind: tool, ref: srcA } }
+sources: { a: { kind: tool, ref: srcA } }
 ---
 a={{a}} b={{b}}
 `
@@ -179,7 +221,7 @@ template: true
     })
     const template = `---
 template: true
-dataSources:
+sources:
   tasks:
     kind: query
     include: tasks/**/*.md
@@ -201,7 +243,7 @@ dataSources:
     })
     const template = `---
 template: true
-dataSources:
+sources:
   pricing: { kind: file, path: pricing.csv }
 ---
 {{#pricing.rows}}<tr><td>{{plan}}</td><td>{{price}}</td></tr>{{/pricing.rows}}
@@ -217,7 +259,7 @@ dataSources:
     }))
     const template = `---
 template: true
-dataSources: { hostile: { kind: tool, ref: hostile } }
+sources: { hostile: { kind: tool, ref: hostile } }
 ---
 <script id="canvas-data" type="application/json">{{{_data}}}</script>
 `
@@ -238,7 +280,7 @@ describe("render with per-call toolRegistry", () => {
 
     const template = `---
 template: true
-dataSources: { v: { kind: tool, ref: greeter } }
+sources: { v: { kind: tool, ref: greeter } }
 ---
 {{v}}
 `
@@ -259,7 +301,7 @@ dataSources: { v: { kind: tool, ref: greeter } }
     registerTool("greeter2", async () => "from-global")
     const template = `---
 template: true
-dataSources: { v: { kind: tool, ref: greeter2 } }
+sources: { v: { kind: tool, ref: greeter2 } }
 ---
 {{v}}
 `
@@ -282,7 +324,7 @@ dataSources: { v: { kind: tool, ref: greeter2 } }
     const reg = createToolRegistry()
     const template = `---
 template: true
-dataSources: { v: { kind: tool, ref: only-in-global } }
+sources: { v: { kind: tool, ref: only-in-global } }
 ---
 {{v}}
 `

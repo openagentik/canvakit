@@ -4,7 +4,7 @@ const EXAMPLE = `---
 template: true
 name: hello
 version: 0.1.0
-dataSources:
+sources:
   flights:
     kind: tool
     ref: searchFlights

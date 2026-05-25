@@ -2,7 +2,7 @@
  * `canvakit render` — one-shot render of a canvakit template.
  *
  * Reads the template off the local filesystem, resolves each
- * dataSource (tool / static / file / query) against either the local
+ * source (tool / static / file / query) against either the local
  * disk (for file/query) or stub tool fixtures (for tool/static), and
  * writes the rendered output to stdout or `-o out.html`.
  *

@@ -43,7 +43,7 @@ const template = `---
 template: true
 name: hello
 version: 1.0.0
-dataSources:
+sources:
   stripe: { kind: tool, ref: stripe.mrr }
 ---
 <h1>MRR: \${{stripe.amount}}</h1>
@@ -67,7 +67,7 @@ name: q2-dashboard
 version: 1.0.0
 refreshEvery: 60s
 design: dk:heritage # optional designkit hint
-dataSources:
+sources:
   flights:
     kind: tool
     ref: mcp://openweather/current # MCP-qualified tool ref

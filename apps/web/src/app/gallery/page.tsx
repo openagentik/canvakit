@@ -52,16 +52,16 @@ export default async function GalleryPage() {
                     </span>
                   )
                 )}
-                {Object.entries(
-                  entry.template.frontmatter.dataSources ?? {}
-                ).map(([name, source]) => (
-                  <span
-                    key={`src-${name}`}
-                    className="px-2 py-0.5 rounded border border-[var(--border)] text-[var(--muted)]"
-                  >
-                    {name}:{source.kind}
-                  </span>
-                ))}
+                {Object.entries(entry.template.frontmatter.sources ?? {}).map(
+                  ([name, source]) => (
+                    <span
+                      key={`src-${name}`}
+                      className="px-2 py-0.5 rounded border border-[var(--border)] text-[var(--muted)]"
+                    >
+                      {name}:{source.kind}
+                    </span>
+                  )
+                )}
               </div>
             </Link>
           </li>
