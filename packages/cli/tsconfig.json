@@ -1,10 +1,8 @@
 {
-  "extends": "@agstudio/tooling/typescript/bundler.json",
+  "extends": "@agstudio/tooling/typescript/node-library.json",
   "compilerOptions": {
-    "skipLibCheck": true,
     "declaration": false,
-    "declarationMap": false,
-    "lib": ["ES2022"]
+    "declarationMap": false
   },
   "include": ["src/**/*"],
   "exclude": ["dist", "node_modules"]
