@@ -84,6 +84,38 @@ sources:
     expect(result.body).toContain("<li>AF $420</li>")
   })
 
+  it("resolves ALL FOUR v1 source kinds in one render (static + tool + file + query)", async () => {
+    registerTool("mrr.current", async () => ({ value: 4200 }))
+    const fs = memoryFs({
+      "notes/intro.md": "---\ntitle: Intro\n---\nhello",
+      "posts/a.md": "---\ntitle: Alpha\n---\nbody a",
+      "posts/b.md": "---\ntitle: Beta\n---\nbody b",
+    })
+    const template = `---
+template: true
+name: all-sources
+version: 1.0.0
+sources:
+  banner: { kind: static, value: Quarterly review }
+  mrr: { kind: tool, ref: mrr.current }
+  intro: { kind: file, path: notes/intro.md }
+  posts: { kind: query, include: posts/*.md }
+---
+<h1>{{banner}}</h1>
+<p>MRR {{mrr.value}} — {{intro.title}}</p>
+<ul>{{#posts}}<li>{{data.title}}</li>{{/posts}}</ul>
+`
+    const result = await render({ template, filesystem: fs })
+    expect(result.warnings).toEqual([])
+    for (const k of ["banner", "mrr", "intro", "posts"]) {
+      expect(result.statuses[k]?.status).toBe("ok")
+    }
+    expect(result.body).toContain("<h1>Quarterly review</h1>")
+    expect(result.body).toContain("MRR 4200 — Intro")
+    expect(result.body).toContain("<li>Alpha</li>")
+    expect(result.body).toContain("<li>Beta</li>")
+  })
+
   it("surfaces missing status when a tool ref has no resolver", async () => {
     const template = `---
 template: true
