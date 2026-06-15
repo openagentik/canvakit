@@ -6,13 +6,14 @@
  * Chrome path is proven separately.
  */
 
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, afterEach } from "vitest"
 import JSZip from "jszip"
 
 import {
   exportHtml,
   exportCanvas,
   extractAssetUrls,
+  resolveRenderer,
   type ChromeRenderer,
   type FetchedAsset,
 } from "./index.js"
@@ -118,6 +119,39 @@ describe("extractAssetUrls", () => {
       '<img src="a.png"><link href="b.css"><a href="#top"><img src="a.png">' +
       '<img src="data:image/gif;base64,ZZ">'
     expect(extractAssetUrls(html).sort()).toEqual(["a.png", "b.css"])
+  })
+})
+
+describe("resolveRenderer — the configurable engine knob", () => {
+  const prev = process.env.CANVAKIT_RENDERER
+  afterEach(() => {
+    if (prev === undefined) delete process.env.CANVAKIT_RENDERER
+    else process.env.CANVAKIT_RENDERER = prev
+  })
+
+  it("an injected renderer wins over everything", () => {
+    const injected = fakeRenderer()
+    process.env.CANVAKIT_RENDERER = "puppeteer" // would otherwise throw
+    expect(resolveRenderer({ renderer: injected })).toBe(injected)
+  })
+
+  it("defaults to a local system-Chrome renderer (toPdf/toPng present)", () => {
+    delete process.env.CANVAKIT_RENDERER
+    const r = resolveRenderer()
+    expect(typeof r.toPdf).toBe("function")
+    expect(typeof r.toPng).toBe("function")
+  })
+
+  it("throws for an unbundled engine with no injection", () => {
+    process.env.CANVAKIT_RENDERER = "puppeteer"
+    expect(() => resolveRenderer()).toThrow(/does not\s+bundle|adapter/i)
+  })
+
+  it("the env knob threads through exportHtml (pdf with no injection throws)", async () => {
+    process.env.CANVAKIT_RENDERER = "playwright"
+    await expect(exportHtml("<h1>x</h1>", { format: "pdf" })).rejects.toThrow(
+      /playwright/i
+    )
   })
 })
 

@@ -53,8 +53,11 @@ export interface ExportOptions {
   name?: string
   /** Page options for the `png`/`pdf` formats. */
   page?: PageOptions
-  /** The Chrome renderer for `png`/`pdf`. Defaults to {@link localChromeRenderer}. */
+  /** The Chrome renderer for `png`/`pdf`. Defaults to the resolver (injection >
+   *  CANVAKIT_RENDERER env > local system Chrome). */
   renderer?: ChromeRenderer
+  /** Binary path for the default local engine (else CANVAKIT_CHROME / discovery). */
+  chrome?: string
   /**
    * For `html-zip`: fetch a referenced asset (image/stylesheet/script) so the
    * bundle is self-contained. Defaults to a `fetch`-backed loader. Return null to

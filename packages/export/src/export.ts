@@ -18,7 +18,7 @@ import {
   type RenderInput,
 } from "@canvakit/core"
 
-import { localChromeRenderer } from "./chrome.js"
+import { resolveRenderer } from "./renderer.js"
 import { htmlToZip } from "./zip.js"
 import type { ExportArtifact, ExportOptions } from "./types.js"
 
@@ -53,7 +53,7 @@ export async function exportHtml(
         filename: `${name}.zip`,
       }
     case "png": {
-      const renderer = opts.renderer ?? localChromeRenderer()
+      const renderer = resolveRenderer(opts)
       return {
         format: "png",
         bytes: await renderer.toPng(html, opts.page),
@@ -62,7 +62,7 @@ export async function exportHtml(
       }
     }
     case "pdf": {
-      const renderer = opts.renderer ?? localChromeRenderer()
+      const renderer = resolveRenderer(opts)
       return {
         format: "pdf",
         bytes: await renderer.toPdf(html, opts.page),

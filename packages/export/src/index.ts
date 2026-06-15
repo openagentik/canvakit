@@ -15,6 +15,7 @@ export {
   type ExportCanvasResult,
 } from "./export.js"
 export { localChromeRenderer, findChrome } from "./chrome.js"
+export { resolveRenderer, type ResolveRendererOptions } from "./renderer.js"
 export { htmlToZip, extractAssetUrls } from "./zip.js"
 export type {
   ExportFormat,
