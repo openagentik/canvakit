@@ -1,0 +1,65 @@
+{
+  "name": "@canvakit/export",
+  "version": "0.1.0",
+  "description": "Export a canvakit render to an artifact — HTML, a self-contained HTML zip, a PNG, or a paginated PDF. Generation stays in @canvakit/core (format-agnostic); this is the artifact layer on top, with a pluggable headless-Chrome renderer for pixels/PDF.",
+  "keywords": [
+    "canvakit",
+    "export",
+    "pdf",
+    "png",
+    "html",
+    "zip",
+    "render",
+    "headless-chrome"
+  ],
+  "homepage": "https://canvakit.sh",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/canvakit/canvakit",
+    "directory": "packages/canvakit-export"
+  },
+  "bugs": {
+    "url": "https://github.com/canvakit/canvakit/issues"
+  },
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.mjs",
+  "module": "dist/index.mjs",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "default": "./dist/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "dev": "tsup --watch",
+    "build": "tsup",
+    "clean": "rm -rf dist",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepublishOnly": "pnpm build"
+  },
+  "dependencies": {
+    "@canvakit/core": "workspace:*",
+    "jszip": "^3.10.1"
+  },
+  "devDependencies": {
+    "@agstudio/tooling": "workspace:*",
+    "@types/node": "^25.6.2",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}
