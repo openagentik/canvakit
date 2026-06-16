@@ -11,6 +11,6 @@ export default createTsupConfig({
   format: ["esm"],
   splitting: false,
   dts: true,
-  external: ["@canvakit/core", "jszip"],
+  external: ["@canvakit/core", "jszip", "pdf-lib", "pdfjs-dist"],
   noExternal: [],
 })

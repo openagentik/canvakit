@@ -1,14 +1,20 @@
 /**
  * exportHtml / exportCanvas — the artifact dispatch over a canvakit render.
  *
- *   exportCanvas(renderInput, { format })   render via @canvakit/core, then export
- *   exportHtml(htmlString,   { format })    export an already-rendered document
+ *   exportCanvas(renderInput, opts?)   render via @canvakit/core, then export
+ *   exportHtml(htmlString,   opts)     export an already-rendered document
  *
  * Generation stays in `@canvakit/core` (format-agnostic — it emits an HTML
- * string); this picks the artifact: raw `html`, a self-contained `html-zip`, a
- * `png`, or a paginated `pdf`. The pixel/PDF formats go through a
- * {@link ChromeRenderer} (system Chrome by default), so they're the only ones
- * that need a browser; `html`/`html-zip` are pure.
+ * string); this picks the artifact:
+ *   - `html` / `html-zip` — the document, raw or self-contained (pure)
+ *   - `text`              — an LLM-readable markdown projection (pure)
+ *   - `png` / `pdf`       — pixels / a paginated doc via a {@link ChromeRenderer}
+ *
+ * The canvas's `medium` (web / document / presentation / image) supplies a
+ * default `format` and the page geometry (an injected `@page` rule). For a
+ * `document` with running header / footer / page numbers / a TOC, see the
+ * `document` renderer (`renderDocumentPdf`) — Chrome only produces those via
+ * CDP, never from CSS on the single-pass renderer.
  */
 
 import {
@@ -19,8 +25,27 @@ import {
 } from "@canvakit/core"
 
 import { resolveRenderer } from "./renderer.js"
+import { cdpChromeRenderer } from "./cdp.js"
+import { renderDocumentPdf } from "./document.js"
+import { resolveCover } from "./cover.js"
 import { htmlToZip } from "./zip.js"
-import type { ExportArtifact, ExportOptions } from "./types.js"
+import { htmlToText } from "./text.js"
+import {
+  applyPageCss,
+  mediumDefaults,
+  mergePageSpec,
+  pageCssFor,
+  wantsDocumentChrome,
+} from "./medium.js"
+import type { Medium, PageSpec } from "@canvakit/core"
+import type {
+  ChromeRenderer,
+  DocumentExportOptions,
+  ExportArtifact,
+  ExportFormat,
+  ExportOptions,
+  PageOptions,
+} from "./types.js"
 
 /** No-op filesystem — a template with no `file`/`query` sources or `imports`
  *  never touches it, but `render` requires one. The default for {@link exportCanvas}. */
@@ -31,19 +56,117 @@ export const noopFilesystem: FilesystemLike = {
   writeFile: async () => {},
 }
 
+/** Options resolved against the canvas's `medium` — explicit fields always win. */
+interface ResolvedExport {
+  format: ExportFormat
+  name: string
+  page: PageOptions
+  /** Merged page geometry + chrome (medium default ⊕ explicit pageSpec). */
+  pageSpec: PageSpec | undefined
+  /** `@page` geometry/cover CSS to inject for `pdf` (null otherwise). */
+  pageCss: string | null
+}
+
+/**
+ * Fold `medium` into concrete export options: the medium supplies a default
+ * `format`, renderer flags, and page geometry; an explicit `format` / `page` /
+ * `pageSpec` overrides field-by-field.
+ */
+function resolveExport(opts: ExportOptions): ResolvedExport {
+  const md = opts.medium ? mediumDefaults(opts.medium) : null
+  const format = opts.format ?? md?.format
+  if (!format) {
+    throw new Error(
+      "exportHtml: `format` is required (or set `medium`, which supplies one)."
+    )
+  }
+  const page: PageOptions = { ...(md?.page ?? {}), ...(opts.page ?? {}) }
+  const pageSpec = mergePageSpec(md?.pageSpec, opts.pageSpec)
+  // Geometry/cover CSS only applies to the paginated `pdf` artifact.
+  const pageCss = format === "pdf" ? pageCssFor(pageSpec) : null
+  return { format, name: opts.name ?? "canvas", page, pageSpec, pageCss }
+}
+
+/**
+ * Pick the renderer for a `pdf`: an injected renderer always wins; otherwise a
+ * spec asking for document chrome (running header/footer/page numbers) — or
+ * `CANVAKIT_RENDERER=cdp` — selects the CDP renderer (the only one that can
+ * render them), built with those header/footer/page-number directives. Else the
+ * env/CLI default from {@link resolveRenderer}.
+ */
+function pdfRenderer(
+  opts: ExportOptions,
+  pageSpec: PageSpec | undefined
+): ChromeRenderer {
+  if (opts.renderer) return opts.renderer
+  const env = process.env.CANVAKIT_RENDERER?.trim().toLowerCase()
+  if (env === "cdp" || wantsDocumentChrome(pageSpec)) {
+    return cdpChromeRenderer({
+      header: pageSpec?.header,
+      footer: pageSpec?.footer,
+      pageNumbers: pageSpec?.pageNumbers,
+      chrome: opts.chrome,
+    })
+  }
+  return resolveRenderer(opts)
+}
+
+/**
+ * A `document`-medium PDF (or any export carrying `document` options) is built
+ * by the full {@link renderDocumentPdf} assembly — cover + clickable TOC with
+ * real page numbers + running header/footer — not the single-pass renderer.
+ */
+function wantsDocument(opts: ExportOptions, format: ExportFormat): boolean {
+  // An explicitly injected renderer wins (single-pass, as in `pdfRenderer`): the
+  // document engine drives its own CDP renderer and can't use an injected one,
+  // so injecting a renderer opts out of the cover/TOC assembly.
+  if (opts.renderer) return false
+  return (
+    format === "pdf" && (opts.medium === "document" || opts.document != null)
+  )
+}
+
+/** Build a `document` PDF (cover + TOC + page numbers) via the document engine. */
+async function exportDocumentPdf(
+  html: string,
+  opts: ExportOptions,
+  pageSpec: PageSpec | undefined,
+  name: string
+): Promise<Buffer> {
+  const doc: DocumentExportOptions = opts.document ?? {}
+  const { bytes } = await renderDocumentPdf({
+    contentHtml: html,
+    coverHtml: resolveCover(doc.cover, name, doc.coverSubtitle),
+    tocTitle: doc.tocTitle,
+    tocLevels: doc.tocLevels,
+    header: pageSpec?.header,
+    footer: pageSpec?.footer,
+    pageSpec,
+    chrome: opts.chrome,
+  })
+  return bytes
+}
+
 /** Turn a rendered HTML document into the requested artifact. */
 export async function exportHtml(
   html: string,
   opts: ExportOptions
 ): Promise<ExportArtifact> {
-  const name = opts.name ?? "canvas"
-  switch (opts.format) {
+  const { format, name, page, pageSpec, pageCss } = resolveExport(opts)
+  switch (format) {
     case "html":
       return {
         format: "html",
         bytes: Buffer.from(html, "utf8"),
         mime: "text/html; charset=utf-8",
         filename: `${name}.html`,
+      }
+    case "text":
+      return {
+        format: "text",
+        bytes: Buffer.from(htmlToText(html), "utf8"),
+        mime: "text/markdown; charset=utf-8",
+        filename: `${name}.txt`,
       }
     case "html-zip":
       return {
@@ -56,16 +179,25 @@ export async function exportHtml(
       const renderer = resolveRenderer(opts)
       return {
         format: "png",
-        bytes: await renderer.toPng(html, opts.page),
+        bytes: await renderer.toPng(html, page),
         mime: "image/png",
         filename: `${name}.png`,
       }
     }
     case "pdf": {
-      const renderer = resolveRenderer(opts)
+      // `document` medium → the full cover + TOC + page-number assembly.
+      if (wantsDocument(opts, format)) {
+        return {
+          format: "pdf",
+          bytes: await exportDocumentPdf(html, opts, pageSpec, name),
+          mime: "application/pdf",
+          filename: `${name}.pdf`,
+        }
+      }
+      const renderer = pdfRenderer(opts, pageSpec)
       return {
         format: "pdf",
-        bytes: await renderer.toPdf(html, opts.page),
+        bytes: await renderer.toPdf(applyPageCss(html, pageCss), page),
         mime: "application/pdf",
         filename: `${name}.pdf`,
       }
@@ -82,16 +214,26 @@ export type ExportCanvasInput = Omit<RenderInput, "filesystem"> & {
 export type ExportCanvasResult = ExportArtifact &
   Pick<ParsedRenderResult, "warnings" | "statuses" | "meta">
 
-/** Render a canvakit template via `@canvakit/core`, then export the result. */
+/**
+ * Render a canvakit template via `@canvakit/core`, then export the result. The
+ * template's `medium` / `page` frontmatter become the export defaults (so a
+ * `medium: document` template exports a paginated PDF without the caller
+ * restating it); an explicit `opts.format` / `medium` / `pageSpec` still wins.
+ */
 export async function exportCanvas(
   input: ExportCanvasInput,
-  opts: ExportOptions
+  opts: ExportOptions = {}
 ): Promise<ExportCanvasResult> {
   const res = await render({
     ...input,
     filesystem: input.filesystem ?? noopFilesystem,
   })
-  const artifact = await exportHtml(res.body, opts)
+  const merged: ExportOptions = {
+    ...opts,
+    medium: opts.medium ?? res.frontmatter?.medium,
+    pageSpec: opts.pageSpec ?? res.frontmatter?.page,
+  }
+  const artifact = await exportHtml(res.body, merged)
   return {
     ...artifact,
     warnings: res.warnings,

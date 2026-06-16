@@ -8,8 +8,16 @@
  * (a bundled chromium the caller injects).
  */
 
-/** The artifact a caller wants out of a render. */
-export type ExportFormat = "html" | "html-zip" | "png" | "pdf"
+import type { Medium, PageSpec } from "@canvakit/core"
+
+/**
+ * The artifact a caller wants out of a render.
+ *   - html / html-zip : the document, raw or as a self-contained bundle
+ *   - png / pdf       : pixels / a paginated document (needs a Chrome renderer)
+ *   - text            : an LLM-readable markdown/plain-text projection of the
+ *                       canvas (an `llms.txt` for a canvas) — agent-facing, pure
+ */
+export type ExportFormat = "html" | "html-zip" | "png" | "pdf" | "text"
 
 /** Page options for the pixel/PDF formats (passed to the Chrome renderer). */
 export interface PageOptions {
@@ -44,10 +52,57 @@ export interface FetchedAsset {
   mime?: string
 }
 
+/**
+ * Document-assembly knobs for a `document`-medium PDF (cover + TOC + page
+ * numbers, via {@link renderDocumentPdf}). The TOC and page numbers are always
+ * produced; only the cover is opt-in.
+ */
+export interface DocumentExportOptions {
+  /**
+   * Cover page. A string is used verbatim as the cover HTML; `true` generates a
+   * branded cover from {@link ExportOptions.name} (and {@link DocumentExportOptions.coverSubtitle});
+   * `false` / omitted = no cover.
+   */
+  cover?: string | boolean
+  /** Subtitle for the auto-generated cover (e.g. a guild name or date). */
+  coverSubtitle?: string
+  /** TOC heading (default "Contents"). */
+  tocTitle?: string
+  /** Heading levels to include in the TOC (default [1, 2]). */
+  tocLevels?: number[]
+}
+
 /** Options for {@link exportHtml}. */
 export interface ExportOptions {
-  /** Which artifact to produce. */
-  format: ExportFormat
+  /**
+   * Which artifact to produce. Optional when {@link ExportOptions.medium} is
+   * set — the medium supplies a default format (web → html-zip, document /
+   * presentation → pdf, image → png). An explicit `format` always wins.
+   */
+  format?: ExportFormat
+  /**
+   * The canvas's intended output medium (see `@canvakit/core`'s `Medium`). When
+   * set, it supplies the default `format` and the page geometry (a `@page` rule
+   * injected for pdf). `exportCanvas` fills this from `frontmatter.medium`
+   * automatically; pass it to `exportHtml` for an already-rendered document.
+   */
+  medium?: Medium
+  /**
+   * Page-geometry override (frontmatter `page` shape). Overrides the medium's
+   * default size / orientation / margin. `exportCanvas` fills it from
+   * `frontmatter.page`. For a `document`, its `header`/`footer` become the
+   * running header/footer.
+   */
+  pageSpec?: PageSpec
+  /**
+   * Document-assembly options. When the resolved medium is `document` (or this
+   * object is present) and the format resolves to `pdf`, the export is built by
+   * {@link renderDocumentPdf} — a branded cover + a clickable TOC with real page
+   * numbers + running header/footer — instead of the single-pass renderer
+   * (Chrome can only produce those via CDP, never from CSS). Header/footer come
+   * from {@link ExportOptions.pageSpec}.
+   */
+  document?: DocumentExportOptions
   /** Base filename (no extension); the artifact appends the right one. Default
    *  "canvas". */
   name?: string

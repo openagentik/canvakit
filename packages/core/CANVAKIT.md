@@ -81,6 +81,16 @@ author: <string> # optional; registry populates from publish identity
 # ── Rendering ─────────────────────────────────────────────────
 renderer: mustache # optional; default "mustache"
 design: dk:heritage # optional; designkit hint — see below
+# ── Output medium (geometry + export defaults; see below) ─────
+medium: web # web | document | presentation | image (default web)
+page: # optional; print/image geometry + document chrome
+  size: A4 # A4|Letter | 16:9|4:3|1:1 | "<W>x<H>" | raw @page size
+  orientation: portrait # portrait | landscape
+  margin: 18mm # CSS page margin
+  cover: false # true ⇒ full-bleed first page
+  header: <string> # running header (document renderer)
+  footer: <string> # running footer (document renderer)
+  pageNumbers: true # "current / total" page numbers (document renderer)
 # ── Refresh cadence (declarative; honored opportunistically) ──
 refreshEvery: manual # manual | <duration> | on-tool-change
 # ── Data ──────────────────────────────────────────────────────
@@ -154,6 +164,39 @@ interface DesignArtifact {
 merges into the Tailwind bridge's default config so a design can ship its own
 utility classes. `fonts` (when present) takes precedence over the auto-detection
 from typography tokens.
+
+### `medium` and `page` (output medium)
+
+A canvas's **medium** is its intended output form — a _design constraint_, not a
+post-hoc file format. It shapes both how the canvas is authored (geometry, type
+scale, whether it scrolls or paginates) and the export defaults. It is
+orthogonal to `design` (a designkit = palette / tokens / theme); `medium` is
+geometry / output. They compose (`document` + a `corporate` design).
+
+| `medium`        | geometry                       | default export      |
+| --------------- | ------------------------------ | ------------------- |
+| `web` (default) | responsive, scrollable         | `html` / `html-zip` |
+| `document`      | A4/Letter portrait, paginated  | `pdf` (numbered)    |
+| `presentation`  | 16:9 landscape slides          | `pdf` (slides)      |
+| `image`         | a single fixed-dimension frame | `png`               |
+
+`page` tunes the geometry and document chrome (all optional; defaults per
+medium). `size` accepts named paper (`A4`, `Letter`), a slide aspect (`16:9`,
+`4:3`, `1:1`), `"<W>x<H>"` pixels (`1080x1080`, `1200x630`), or a raw CSS
+`@page size` value. `cover: true` makes the first page full-bleed.
+
+**Document chrome** (`header` / `footer` / `pageNumbers`) and a **Table of
+Contents with real page numbers** are produced by the _document renderer_, not
+plain CSS — headless Chrome has no `@page` margin boxes and no `target-counter`.
+The renderer (`@canvakit/export`'s CDP path + `renderDocumentPdf`) delivers them
+via `Page.printToPDF` header/footer templates plus a two-pass page-number
+extraction (render content → locate headings → render the TOC with the found
+numbers → merge cover + TOC + content → re-stamp clickable TOC links). Geometry
+and a full-bleed cover work on the base single-pass renderer; the running
+header/footer/page-numbers/TOC need the document renderer.
+
+The exporter reads `medium` / `page` automatically (`exportCanvas` fills them
+from frontmatter; an explicit `format` / `pageSpec` at the call site wins).
 
 ### `refreshEvery`
 
@@ -486,6 +529,24 @@ engine, the v1 playground, the v1 gallery preview, and all example templates in
 this spec assume HTML. Non-HTML templates (`foo.canvakit.svg`,
 `foo.canvakit.xml`, `foo.canvakit.csv`) are spec-legal but outside v1 tooling's
 polished path; runtimes MAY refuse them or render without preview.
+
+### Export artifacts (`@canvakit/export`)
+
+Generation (above) stays format-agnostic — it emits an HTML string. The
+**export** layer turns that into a downloadable artifact, the `format` chosen by
+the `medium` (or explicitly):
+
+- `html` — the rendered document, as-is.
+- `html-zip` — a self-contained bundle (referenced images/CSS inlined) for
+  offline use.
+- `text` — an **LLM-readable markdown projection** (an `llms.txt` for the
+  canvas): headings, lists, links, tables, emphasis kept; visual chrome
+  stripped. The agent-facing counterpart to pdf/png.
+- `png` — a full-page image (headless Chrome).
+- `pdf` — a paginated document (headless Chrome). For a `document` medium, the
+  CDP renderer adds running header/footer + page numbers, and
+  `renderDocumentPdf` assembles a cover + a clickable Table of Contents with
+  real page numbers (see `medium` / `page` above).
 
 ## Engine contract
 

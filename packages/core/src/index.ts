@@ -16,6 +16,9 @@
 export {
   sourceSchema,
   templateFrontmatterSchema,
+  MEDIA,
+  type Medium,
+  type PageSpec,
   type ContextMeta,
   type Source,
   type SourceStatus,

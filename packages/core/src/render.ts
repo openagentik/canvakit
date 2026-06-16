@@ -149,6 +149,13 @@ export type ContextExtension = (
 export interface ParsedRenderResult extends RenderResult {
   /** Warnings surfaced by the frontmatter parser (malformed YAML, etc.). */
   warnings: ReadonlyArray<string>
+  /**
+   * The parsed template frontmatter (`undefined` only when the template
+   * itself failed to parse). Surfaced so callers can read declarative
+   * fields like `medium` / `page` without re-parsing — e.g. the exporter
+   * derives its format + page geometry from `frontmatter.medium`.
+   */
+  frontmatter?: ParsedTemplate["frontmatter"]
 }
 
 export async function render(input: RenderInput): Promise<ParsedRenderResult> {
@@ -306,13 +313,14 @@ async function renderWithGraph(
         ...warnings,
         `engine render failed: ${err instanceof Error ? err.message : String(err)}`,
       ],
+      frontmatter: template.frontmatter,
     }
   }
 
   // 9. Body transformers (designkit <style> prepend, etc.)
   for (const transform of transformers) body = transform(body)
 
-  return { body, statuses, meta, warnings }
+  return { body, statuses, meta, warnings, frontmatter: template.frontmatter }
 }
 
 // ── Imports resolution ──────────────────────────────────────────────

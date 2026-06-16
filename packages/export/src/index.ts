@@ -15,8 +15,26 @@ export {
   type ExportCanvasResult,
 } from "./export.js"
 export { localChromeRenderer, findChrome } from "./chrome.js"
+export { cdpChromeRenderer, type CdpRendererOptions } from "./cdp.js"
 export { resolveRenderer, type ResolveRendererOptions } from "./renderer.js"
+export {
+  renderDocumentPdf,
+  type DocumentOptions,
+  type DocumentResult,
+  type DocumentTocEntry,
+} from "./document.js"
 export { htmlToZip, extractAssetUrls } from "./zip.js"
+export { htmlToText } from "./text.js"
+export {
+  mediumDefaults,
+  mergePageSpec,
+  resolvePageSize,
+  pageCssFor,
+  wantsDocumentChrome,
+  applyPageCss,
+  type MediumDefaults,
+} from "./medium.js"
+export { titleize, autoCoverHtml, resolveCover } from "./cover.js"
 export type {
   ExportFormat,
   PageOptions,
@@ -24,4 +42,7 @@ export type {
   FetchedAsset,
   ExportOptions,
   ExportArtifact,
+  DocumentExportOptions,
 } from "./types.js"
+// Re-export the medium vocabulary from core so consumers get it from one place.
+export type { Medium, PageSpec } from "@canvakit/core"

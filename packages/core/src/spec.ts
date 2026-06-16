@@ -146,6 +146,73 @@ export type SourceStatus =
   | { status: "missing"; reason: string }
   | { status: "error"; reason: string }
 
+// ── Output medium (geometry / export target) ───────────────────────
+
+/**
+ * The intended OUTPUT MEDIUM of a canvas — a design constraint, not a
+ * post-hoc format. It shapes how the canvas is authored (page geometry,
+ * type scale, whether it scrolls or paginates) AND the export defaults
+ * (artifact format + page). Declared once, honoured by both the author
+ * and the exporter.
+ *
+ *   - "web"          (default): responsive, scrollable, interactive. Lives
+ *                    in-app; exports as `html` / `html-zip`.
+ *   - "document":    paginated print — reports, letters, invoices. A4/Letter
+ *                    portrait, print margins, page breaks. Exports as a PDF.
+ *   - "presentation": landscape slides (16:9) — one idea per slide, large
+ *                    type, a page break per slide. Exports as a PDF (slides).
+ *   - "image":       a single fixed-dimension frame — social cards, posters,
+ *                    OG images. Exports as a PNG.
+ *
+ * Orthogonal to `design` (a designkit = palette / tokens / theme); `medium`
+ * is geometry / output. They compose (`document` + a `corporate` design).
+ * Default is "web".
+ */
+export type Medium = "web" | "document" | "presentation" | "image"
+
+/** The set of valid media, in declaration order. */
+export const MEDIA = ["web", "document", "presentation", "image"] as const
+
+/**
+ * Page setup for the print / image media — geometry plus document "chrome"
+ * (cover, running header / footer, page numbers). `medium` sets sensible
+ * defaults; `page` tunes them. All fields optional.
+ *
+ * Geometry (honoured by the base headless-Chrome renderer):
+ *   - size:        `"A4"` | `"Letter"` (paper) · `"16:9"` | `"4:3"` | `"1:1"`
+ *                  (slide aspect) · `"<W>x<H>"` pixels (e.g. `"1080x1080"`,
+ *                  `"1200x630"`) · any raw CSS `@page size` value. Default per
+ *                  medium (document → A4, presentation → 16:9, image →
+ *                  1080x1080).
+ *   - orientation: `"portrait"` | `"landscape"`. Default per medium.
+ *   - margin:      CSS margin for the printed page (e.g. `"18mm"`, `"0"`).
+ *                  Default per medium (document → 18mm, presentation → 0).
+ *   - cover:       `true` ⇒ the first page is full-bleed (`@page :first {
+ *                  margin: 0 }`) so a branded cover `<section>` fills it.
+ *                  Works on the base renderer.
+ *
+ * Document chrome (running header / footer / page numbers) — these compile to
+ * CSS Paged-Media `@page` margin boxes (`@top-center`, `@bottom-right`,
+ * `counter(page)`/`counter(pages)`). **Headless Chrome's CLI `--print-to-pdf`
+ * does NOT implement margin boxes**, so they require a *paged renderer*
+ * (Paged.js injected, or CDP `printToPDF` header/footer). The exporter emits
+ * the correct CSS regardless (forward-compatible) and warns when the active
+ * renderer can't execute it.
+ *   - header:      running header content (literal text). Maps to `@top-center`.
+ *   - footer:      running footer content. Maps to `@bottom-center`.
+ *   - pageNumbers: `true` ⇒ "current / total" in `@bottom-right`
+ *                  (`counter(page) " / " counter(pages)`).
+ */
+export interface PageSpec {
+  size?: string
+  orientation?: "portrait" | "landscape"
+  margin?: string
+  cover?: boolean
+  header?: string
+  footer?: string
+  pageNumbers?: boolean
+}
+
 // ── Template frontmatter ────────────────────────────────────────────
 
 /**
@@ -173,6 +240,10 @@ export interface TemplateFrontmatter {
   author?: string
   renderer?: string
   design?: string
+  /** Intended output medium — shapes authoring + export defaults. Default "web". */
+  medium?: Medium
+  /** Page-geometry override for the print / image media (see {@link PageSpec}). */
+  page?: PageSpec
   refreshEvery?: RefreshPolicy
   variables?: Record<string, unknown>
   sources?: Record<string, Source>
@@ -303,6 +374,20 @@ const importSpecSchema = z
   })
   .loose()
 
+const mediumSchema = z.enum(MEDIA)
+
+const pageSpecSchema = z
+  .object({
+    size: z.string().min(1).optional(),
+    orientation: z.enum(["portrait", "landscape"]).optional(),
+    margin: z.string().min(1).optional(),
+    cover: z.boolean().optional(),
+    header: z.string().optional(),
+    footer: z.string().optional(),
+    pageNumbers: z.boolean().optional(),
+  })
+  .loose()
+
 export const templateFrontmatterSchema = z
   .object({
     template: z.literal(true),
@@ -312,6 +397,8 @@ export const templateFrontmatterSchema = z
     author: z.string().optional(),
     renderer: z.string().optional(),
     design: z.string().optional(),
+    medium: mediumSchema.optional(),
+    page: pageSpecSchema.optional(),
     refreshEvery: refreshPolicySchema.optional(),
     variables: z.record(z.string(), z.unknown()).optional(),
     sources: z.record(z.string(), sourceSchema).optional(),
