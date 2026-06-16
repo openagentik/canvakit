@@ -29,15 +29,29 @@ import { join } from "node:path"
 import { findChrome } from "./chrome.js"
 import type { ChromeRenderer, PageOptions } from "./types.js"
 
+/**
+ * Running-header / footer content. A bare string drops into one slot (header →
+ * left, footer → left, preserving the historical full-width-left look); the
+ * object form places content in any of the three print slots independently.
+ */
+export type HeaderFooter =
+  | string
+  | { left?: string; center?: string; right?: string }
+
+/** Which slot the auto page numbers ("n / total") land in. Default `right`. */
+export type Slot = "left" | "center" | "right"
+
 export interface CdpRendererOptions {
   /** Chrome binary (else discovered — CANVAKIT_CHROME / system Chrome). */
   chrome?: string
-  /** Running-header text (rendered in the top page margin). */
-  header?: string
-  /** Running-footer text (rendered in the bottom page margin). */
-  footer?: string
-  /** Append "current / total" page numbers to the footer (bottom-right). */
+  /** Running-header content (rendered in the top page margin). */
+  header?: HeaderFooter
+  /** Running-footer content (rendered in the bottom page margin). */
+  footer?: HeaderFooter
+  /** Append "current / total" page numbers to the footer. */
   pageNumbers?: boolean
+  /** Slot the page numbers occupy (composing with any footer content there). Default `right`. */
+  pageNumbersSlot?: Slot
   /** ms to wait after navigation for fonts/images to settle. Default 2500. */
   waitMs?: number
 }
@@ -58,15 +72,37 @@ function chromeBox(inner: string): string {
   )
 }
 
-function footerTemplate(footer?: string, pageNumbers?: boolean): string {
-  if (!footer && !pageNumbers) return "<div></div>"
-  const left = footer ? `<span>${footer}</span>` : "<span></span>"
-  const right = pageNumbers
-    ? `<span style="font-variant-numeric:tabular-nums;">` +
-      `<span class="pageNumber"></span> / <span class="totalPages"></span></span>`
-    : "<span></span>"
+const PAGE_NO =
+  `<span style="font-variant-numeric:tabular-nums;">` +
+  `<span class="pageNumber"></span> / <span class="totalPages"></span></span>`
+
+/**
+ * Compile a header/footer into Chrome's template HTML as a three-slot flex row
+ * (left · center · right). A string lands in `stringSlot`; page numbers compose
+ * into `pageNumbersSlot` (appended after any content already there). Returns the
+ * empty `<div></div>` Chrome wants when there is nothing to show.
+ */
+export function slotsTemplate(
+  hf: HeaderFooter | undefined,
+  pageNumbers: boolean,
+  pageNumbersSlot: Slot,
+  stringSlot: Slot
+): string {
+  const slots: { left?: string; center?: string; right?: string } = !hf
+    ? {}
+    : typeof hf === "string"
+      ? { [stringSlot]: hf }
+      : { ...hf }
+  if (pageNumbers) {
+    const prev = slots[pageNumbersSlot]
+    slots[pageNumbersSlot] = prev ? `${prev} ${PAGE_NO}` : PAGE_NO
+  }
+  if (!slots.left && !slots.center && !slots.right) return "<div></div>"
+  const cell = (c: string | undefined, align: Slot): string =>
+    `<span style="flex:1;text-align:${align};">${c ?? ""}</span>`
   return chromeBox(
-    `<div style="display:flex;justify-content:space-between;align-items:center;">${left}${right}</div>`
+    `<div style="display:flex;width:100%;align-items:center;">` +
+      `${cell(slots.left, "left")}${cell(slots.center, "center")}${cell(slots.right, "right")}</div>`
   )
 }
 
@@ -201,15 +237,19 @@ export function cdpChromeRenderer(
         html,
         page.waitMs ?? wait,
         async send => {
+          const pnSlot = opts.pageNumbersSlot ?? "right"
           const res = await send("Page.printToPDF", {
             printBackground: page.background ?? true,
             preferCSSPageSize: true,
             landscape: page.landscape ?? false,
             displayHeaderFooter: display,
-            headerTemplate: opts.header
-              ? chromeBox(opts.header)
-              : "<div></div>",
-            footerTemplate: footerTemplate(opts.footer, opts.pageNumbers),
+            headerTemplate: slotsTemplate(opts.header, false, pnSlot, "left"),
+            footerTemplate: slotsTemplate(
+              opts.footer,
+              Boolean(opts.pageNumbers),
+              pnSlot,
+              "left"
+            ),
           })
           return res.data as string
         }

@@ -15,10 +15,16 @@ export {
   type ExportCanvasResult,
 } from "./export.js"
 export { localChromeRenderer, findChrome } from "./chrome.js"
-export { cdpChromeRenderer, type CdpRendererOptions } from "./cdp.js"
+export {
+  cdpChromeRenderer,
+  type CdpRendererOptions,
+  type HeaderFooter,
+  type Slot,
+} from "./cdp.js"
 export { resolveRenderer, type ResolveRendererOptions } from "./renderer.js"
 export {
   renderDocumentPdf,
+  matchKey,
   type DocumentOptions,
   type DocumentResult,
   type DocumentTocEntry,
