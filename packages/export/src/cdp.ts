@@ -19,6 +19,16 @@
  * over the global `WebSocket` (Node 20.10+/22). Zero npm deps — shells out to a
  * browser already on the machine, like chrome.ts. Opt-in: the default renderer
  * stays the CLI one; select this via `CANVAKIT_RENDERER=cdp` or inject it.
+ *
+ * Remote mode (no local Chrome): set `browserWSEndpoint` (or env
+ * `CANVAKIT_BROWSER_WS_ENDPOINT`) to a BROWSER-level CDP-over-WS endpoint — e.g.
+ * `@agstudio/browser-service`'s session proxy `ws://…/sessions/:id/ws`. The
+ * renderer then connects instead of spawning, opens its own isolated target, and
+ * sets the document directly with `Page.setDocumentContent` (a remote Chrome
+ * can't read the worker's `file://` disk). Same zero deps — still raw CDP over
+ * the global WebSocket. This is how a Chrome-less worker renders (brief seam S2);
+ * the env fallback lets the document engine's internal renderers (document.ts)
+ * route remote with no call-site change, exactly like `CANVAKIT_CHROME`.
  */
 
 import { spawn } from "node:child_process"
@@ -44,6 +54,13 @@ export type Slot = "left" | "center" | "right"
 export interface CdpRendererOptions {
   /** Chrome binary (else discovered — CANVAKIT_CHROME / system Chrome). */
   chrome?: string
+  /**
+   * BROWSER-level CDP-over-WS endpoint of a REMOTE Chrome (e.g.
+   * `@agstudio/browser-service`'s `ws://…/sessions/:id/ws`). When set (or env
+   * `CANVAKIT_BROWSER_WS_ENDPOINT`), the renderer connects instead of spawning —
+   * the document is delivered via `Page.setDocumentContent`, not `file://`.
+   */
+  browserWSEndpoint?: string
   /** Running-header content (rendered in the top page margin). */
   header?: HeaderFooter
   /** Running-footer content (rendered in the bottom page margin). */
@@ -222,70 +239,174 @@ async function withCdp<T>(
   }
 }
 
-/** A CDP-backed renderer with branded header/footer + page numbers. */
+/**
+ * Drive ONE page on a REMOTE browser over a browser-level CDP-over-WS endpoint
+ * (e.g. browser-service's `/sessions/:id/ws`). Unlike {@link withCdp}, it does
+ * NOT spawn and does NOT touch the local disk: it opens its own isolated target
+ * (so concurrent renders on a shared browser don't collide), sets the document
+ * via `Page.setDocumentContent` (a remote Chrome can't read `file://` on the
+ * worker), runs the CDP callback, then closes the target. Uses CDP flat-session
+ * mode — page commands carry the attached `sessionId`.
+ */
+async function withCdpConnect<T>(
+  browserWSEndpoint: string,
+  html: string,
+  waitMs: number,
+  run: (
+    send: (
+      method: string,
+      params?: Record<string, unknown>
+    ) => Promise<Record<string, unknown>>
+  ) => Promise<T>
+): Promise<T> {
+  const WebSocketCtor = getWebSocketCtor()
+  const ws = new WebSocketCtor(browserWSEndpoint)
+  let nextId = 1
+  const pending = new Map<number, (result: Record<string, unknown>) => void>()
+  const sendRaw = (
+    method: string,
+    params: Record<string, unknown> = {},
+    sessionId?: string
+  ): Promise<Record<string, unknown>> =>
+    new Promise(resolve => {
+      const id = nextId++
+      pending.set(id, resolve)
+      ws.send(
+        JSON.stringify({
+          id,
+          method,
+          params,
+          ...(sessionId ? { sessionId } : {}),
+        })
+      )
+    })
+
+  await new Promise<void>(resolve => {
+    ws.onopen = resolve
+  })
+  ws.onmessage = (ev): void => {
+    const msg = JSON.parse(ev.data) as {
+      id?: number
+      result?: Record<string, unknown>
+    }
+    if (msg.id != null && pending.has(msg.id)) {
+      pending.get(msg.id)!(msg.result ?? {})
+      pending.delete(msg.id)
+    }
+  }
+
+  let targetId: string | undefined
+  try {
+    const created = await sendRaw("Target.createTarget", { url: "about:blank" })
+    targetId = created.targetId as string
+    const attached = await sendRaw("Target.attachToTarget", {
+      targetId,
+      flatten: true,
+    })
+    const sessionId = attached.sessionId as string | undefined
+    if (!sessionId)
+      throw new Error("CDP connect: attachToTarget gave no sessionId")
+    const send = (
+      method: string,
+      params: Record<string, unknown> = {}
+    ): Promise<Record<string, unknown>> => sendRaw(method, params, sessionId)
+
+    await send("Page.enable")
+    const tree = (await send("Page.getFrameTree")) as {
+      frameTree?: { frame?: { id?: string } }
+    }
+    const frameId = tree.frameTree?.frame?.id
+    if (!frameId) throw new Error("CDP connect: no main frame id")
+    await send("Page.setDocumentContent", { frameId, html })
+    await sleep(waitMs)
+    return await run(send)
+  } finally {
+    try {
+      if (targetId) await sendRaw("Target.closeTarget", { targetId })
+    } catch {
+      /* best effort — the session is the worker's to recycle */
+    }
+    ws.close()
+  }
+}
+
+/** A CDP-backed renderer with branded header/footer + page numbers. Spawns a
+ *  local Chrome by default; connects to a remote browser when an endpoint is
+ *  resolved (option > env). */
 export function cdpChromeRenderer(
   opts: CdpRendererOptions = {}
 ): ChromeRenderer {
   const bin = (): string => opts.chrome ?? findChrome()
   const wait = opts.waitMs ?? 2500
   const display = Boolean(opts.header || opts.footer || opts.pageNumbers)
+  // Resolve lazily (env may be set after construction) — option wins over env.
+  const endpoint = (): string | undefined =>
+    opts.browserWSEndpoint ??
+    (process.env.CANVAKIT_BROWSER_WS_ENDPOINT?.trim() || undefined)
+
+  // The CDP callbacks are identical local-or-remote — only the driver differs.
+  const drive = <T>(
+    html: string,
+    waitMs: number,
+    run: (
+      send: (
+        method: string,
+        params?: Record<string, unknown>
+      ) => Promise<Record<string, unknown>>
+    ) => Promise<T>
+  ): Promise<T> => {
+    const ws = endpoint()
+    return ws
+      ? withCdpConnect(ws, html, waitMs, run)
+      : withCdp(bin(), html, waitMs, run)
+  }
 
   return {
     async toPdf(html: string, page: PageOptions = {}): Promise<Buffer> {
-      const data = await withCdp(
-        bin(),
-        html,
-        page.waitMs ?? wait,
-        async send => {
-          const pnSlot = opts.pageNumbersSlot ?? "right"
-          const res = await send("Page.printToPDF", {
-            printBackground: page.background ?? true,
-            preferCSSPageSize: true,
-            landscape: page.landscape ?? false,
-            displayHeaderFooter: display,
-            headerTemplate: slotsTemplate(opts.header, false, pnSlot, "left"),
-            footerTemplate: slotsTemplate(
-              opts.footer,
-              Boolean(opts.pageNumbers),
-              pnSlot,
-              "left"
-            ),
-          })
-          return res.data as string
-        }
-      )
+      const data = await drive(html, page.waitMs ?? wait, async send => {
+        const pnSlot = opts.pageNumbersSlot ?? "right"
+        const res = await send("Page.printToPDF", {
+          printBackground: page.background ?? true,
+          preferCSSPageSize: true,
+          landscape: page.landscape ?? false,
+          displayHeaderFooter: display,
+          headerTemplate: slotsTemplate(opts.header, false, pnSlot, "left"),
+          footerTemplate: slotsTemplate(
+            opts.footer,
+            Boolean(opts.pageNumbers),
+            pnSlot,
+            "left"
+          ),
+        })
+        return res.data as string
+      })
       return Buffer.from(data, "base64")
     },
 
     async toPng(html: string, page: PageOptions = {}): Promise<Buffer> {
-      const data = await withCdp(
-        bin(),
-        html,
-        page.waitMs ?? wait,
-        async send => {
-          const metrics = (await send("Page.getLayoutMetrics")) as {
-            cssContentSize?: { width: number; height: number }
-            contentSize?: { width: number; height: number }
-          }
-          const size = metrics.cssContentSize ?? metrics.contentSize
-          const res = await send("Page.captureScreenshot", {
-            format: "png",
-            captureBeyondViewport: true,
-            ...(size
-              ? {
-                  clip: {
-                    x: 0,
-                    y: 0,
-                    width: size.width,
-                    height: size.height,
-                    scale: page.scale ?? 2,
-                  },
-                }
-              : {}),
-          })
-          return res.data as string
+      const data = await drive(html, page.waitMs ?? wait, async send => {
+        const metrics = (await send("Page.getLayoutMetrics")) as {
+          cssContentSize?: { width: number; height: number }
+          contentSize?: { width: number; height: number }
         }
-      )
+        const size = metrics.cssContentSize ?? metrics.contentSize
+        const res = await send("Page.captureScreenshot", {
+          format: "png",
+          captureBeyondViewport: true,
+          ...(size
+            ? {
+                clip: {
+                  x: 0,
+                  y: 0,
+                  width: size.width,
+                  height: size.height,
+                  scale: page.scale ?? 2,
+                },
+              }
+            : {}),
+        })
+        return res.data as string
+      })
       return Buffer.from(data, "base64")
     },
   }
