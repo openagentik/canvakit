@@ -51,7 +51,9 @@
   },
   "dependencies": {
     "@agstudio/design-kit": "workspace:*",
-    "@canvakit/core": "workspace:*"
+    "@canvakit/core": "workspace:*",
+    "@tailwindcss/node": "4.3.0",
+    "tailwindcss": "4.3.0"
   },
   "devDependencies": {
     "@agstudio/tooling": "workspace:*",

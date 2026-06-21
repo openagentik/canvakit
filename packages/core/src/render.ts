@@ -139,7 +139,13 @@ export interface ContextExtensionInput {
 
 export interface ContextExtensionOutput {
   contextAdditions?: Record<string, unknown>
-  transformBody?: (renderedBody: string) => string
+  /**
+   * Transform the rendered body. May be async — transformers that need to
+   * do real work (e.g. compile Tailwind utilities server-side) return a
+   * Promise; sync transformers keep returning a plain string. Applied in
+   * extension order, awaited sequentially.
+   */
+  transformBody?: (renderedBody: string) => string | Promise<string>
 }
 
 export type ContextExtension = (
@@ -277,7 +283,7 @@ async function renderWithGraph(
 
   // 6. Run extensions — each can contribute additional roots AND wrap
   //    the rendered body (e.g. designkit prepends a <style> block).
-  const transformers: Array<(s: string) => string> = []
+  const transformers: Array<(s: string) => string | Promise<string>> = []
   for (const extension of input.extensions ?? []) {
     const extended = await extension({
       frontmatter: template.frontmatter,
@@ -318,7 +324,7 @@ async function renderWithGraph(
   }
 
   // 9. Body transformers (designkit <style> prepend, etc.)
-  for (const transform of transformers) body = transform(body)
+  for (const transform of transformers) body = await transform(body)
 
   return { body, statuses, meta, warnings, frontmatter: template.frontmatter }
 }

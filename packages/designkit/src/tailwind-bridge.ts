@@ -1,19 +1,40 @@
 /**
- * `tailwindBridgeExtension` — canvakit extension that wires Tailwind
- * CDN + a designkit-token-aware Tailwind config into the rendered
- * canvas body.
+ * `tailwindBridgeExtension` — canvakit extension that styles the
+ * rendered canvas body with designkit-token-aware Tailwind utilities.
+ *
+ * Two modes (default `compile`):
+ *
+ *   - `mode: "compile"` (default) — compile the Tailwind utilities
+ *     ACTUALLY used in the rendered body into a single inline
+ *     `<style>` block, server-side, via the Tailwind v4 engine
+ *     (`@tailwindcss/node` + `@tailwindcss/oxide`, already in the
+ *     monorepo). No external `<script src="cdn.tailwindcss.com">`, no
+ *     runtime `eval`/JIT. This is the only mode that works inside an
+ *     MCP-App sandboxed iframe under a strict CSP (which forbids both
+ *     external scripts and `unsafe-eval`). The inline `<style>` also
+ *     styles standalone (Chrome / file://) — one render, both targets.
+ *
+ *   - `mode: "cdn"` — legacy: inject the Tailwind v3 Play CDN script +
+ *     an inline `tailwind.config`. Only for CSP-free previews (e.g. the
+ *     local web preview). Blocked under the MCP-App CSP.
  *
  * Composes with `designkitExtension`:
  *   - `designkitExtension()` emits `:root { --color-*: ...; }` (CSS
  *     vars from the active DESIGN.md).
- *   - `tailwindBridgeExtension()` adds the Tailwind v3 CDN script + a
- *     theme config that maps named utilities (`bg-primary`,
- *     `text-ink`, `font-heading`) onto those same CSS vars.
+ *   - This extension maps named utilities (`bg-primary`, `text-ink`,
+ *     `font-heading`, `p-md`, `rounded-lg`, `shadow-md`) onto those
+ *     same CSS vars.
  *
- * Use either alone or both together — they don't coordinate
- * directly. The Tailwind config falls back to a sensible default if
- * the corresponding CSS var isn't emitted (no active design), so
- * templates render reasonably even without designkit wired up.
+ * Token wiring (compile mode): the v3 `theme.extend` shape below is
+ * translated into a Tailwind v4 `@theme inline { ... }` block. `inline`
+ * means each generated utility INLINES its value (the
+ * `var(--color-primary, var(--color-accent, #6366f1))` fallback chain)
+ * rather than referencing a compiler-emitted `:root` variable — so the
+ * utilities resolve directly against the runtime `--color-*` vars that
+ * `designkitExtension` emits, with the same graceful fallbacks. Any
+ * self-referential `:root` declarations the engine would emit for these
+ * tokens are stripped (they would otherwise be CSS cycles); the inline
+ * utilities carry the full fallback chain, so nothing is lost.
  *
  * Templates remain free to:
  *   - Use raw inline `style="background: var(--color-surface)"` —
@@ -25,17 +46,25 @@
  *     to retheme a subtree.
  *
  * Order matters: this extension's `transformBody` runs after the body
- * is rendered, so the injected Tailwind script + config land at the
- * end of the body. The browser's HTML parser handles `<script>` /
- * `<style>` anywhere in the body.
+ * is rendered, so the injected `<style>` lands at the end of the body.
+ * The browser's HTML parser handles `<style>` anywhere in the body.
  */
 
+import { createRequire } from "node:module"
+import { dirname } from "node:path"
 import type { ContextExtension } from "@canvakit/core"
 
 export interface TailwindBridgeExtensionOptions {
   /**
+   * Styling strategy. Default `"compile"` (CSP-safe, no CDN/eval).
+   * Use `"cdn"` only for CSP-free previews.
+   */
+  mode?: "cdn" | "compile"
+
+  /**
    * Override the Tailwind CDN URL. Default is the official v3 CDN.
    * Pin to a specific version in production for reproducibility.
+   * Only used in `mode: "cdn"`.
    */
   cdnUrl?: string
 
@@ -45,8 +74,21 @@ export interface TailwindBridgeExtensionOptions {
    * JSON-safe object — values that need to be JS expressions (like
    * `var(--foo)`) should be string literals; the CDN's `tailwind.config`
    * accepts strings for color/font/spacing values.
+   *
+   * In `mode: "compile"` this v3 `theme.extend` shape is translated to a
+   * Tailwind v4 `@theme inline` block (see `themeExtendToThemeCss`).
    */
   themeExtend?: Record<string, unknown>
+
+  /**
+   * Compat escape hatch for callers that already author their theme in
+   * Tailwind v4 CSS form. When provided (`mode: "compile"` only), this
+   * raw CSS is used verbatim as the body of the `@theme inline { … }`
+   * block instead of translating `themeExtend`. Lets a v4-native caller
+   * pass `@theme`-style declarations directly without going through the
+   * v3 object shape.
+   */
+  themeCss?: string
 }
 
 /**
@@ -148,19 +190,170 @@ function buildConfigScript(themeExtend: Record<string, unknown>): string {
   ].join("\n")
 }
 
+// ── Compile mode (server-side, CSP-safe) ────────────────────────────────────
+
+/**
+ * Map a v3 `theme.extend` group to the Tailwind v4 `@theme` namespace
+ * prefix. The prefix drives the generated utility name:
+ *   `--color-<k>`  → `bg-<k>` / `text-<k>` / `border-<k>` …
+ *   `--font-<k>`   → `font-<k>`
+ *   `--spacing-<k>`→ `p-<k>` / `m-<k>` / `gap-<k>` …
+ *   `--radius-<k>` → `rounded-<k>`
+ *   `--shadow-<k>` → `shadow-<k>`
+ */
+const V3_GROUP_TO_V4_NAMESPACE: Record<string, string> = {
+  colors: "--color-",
+  fontFamily: "--font-",
+  spacing: "--spacing-",
+  borderRadius: "--radius-",
+  boxShadow: "--shadow-",
+}
+
+/**
+ * Translate the v3 `theme.extend` object into the body of a Tailwind v4
+ * `@theme inline { … }` block. Each `<group>.<key> = <value>` becomes a
+ * `--<namespace><key>: <value>;` declaration. The VALUE is kept verbatim
+ * — our defaults are `var(--color-primary, var(--color-accent, #…))`
+ * fallback chains pointing at the runtime CSS vars `designkitExtension`
+ * emits, and `@theme inline` inlines that chain into each utility.
+ *
+ * Unknown groups are ignored (forward-compatible). A caller already on
+ * the v4 shape can bypass this entirely via `options.themeCss`.
+ */
+function themeExtendToThemeCss(themeExtend: Record<string, unknown>): string {
+  const decls: string[] = []
+  for (const [group, ns] of Object.entries(V3_GROUP_TO_V4_NAMESPACE)) {
+    const entries = themeExtend[group]
+    if (!entries || typeof entries !== "object") continue
+    for (const [key, value] of Object.entries(
+      entries as Record<string, unknown>
+    )) {
+      if (typeof value !== "string") continue
+      decls.push(`  ${ns}${key}: ${value};`)
+    }
+  }
+  return decls.join("\n")
+}
+
+/** Build the full Tailwind v4 entry CSS (reset + utilities + theme). */
+function buildEntryCss(themeCss: string): string {
+  return `@import "tailwindcss";\n@theme inline {\n${themeCss}\n}\n`
+}
+
+/**
+ * Extract candidate utility class names from a rendered HTML body.
+ * Reads every `class="…"` / `class='…'` (and `className`) attribute and
+ * splits on whitespace. Unknown candidates are ignored by the engine, so
+ * over-collecting is harmless.
+ */
+function extractClasses(html: string): string[] {
+  const out = new Set<string>()
+  const re = /class(?:Name)?\s*=\s*("([^"]*)"|'([^']*)')/gi
+  let m: RegExpExecArray | null
+  while ((m = re.exec(html)) !== null) {
+    const raw = m[2] ?? m[3] ?? ""
+    for (const tok of raw.split(/\s+/)) {
+      if (tok) out.add(tok)
+    }
+  }
+  return [...out]
+}
+
+/**
+ * Strip self-referential `:root`/`:host` custom-property declarations the
+ * v4 engine emits for our `@theme inline` tokens (e.g.
+ * `--color-primary: var(--color-primary, …)`). Left in place these are CSS
+ * cycles → the property computes to guaranteed-invalid. The generated
+ * utilities already inline the full fallback chain and resolve directly
+ * against designkit's runtime vars, so removing the cyclic declarations
+ * loses nothing and keeps the output free of invalid CSS regardless of
+ * stylesheet ordering. Tailwind's own non-cyclic theme vars (`--spacing`,
+ * `--font-sans`, …) are untouched.
+ */
+function stripSelfReferentialRootDecls(css: string): string {
+  return css.replace(
+    /^[ \t]*--([a-z0-9-]+):\s*var\(\s*--\1[\s,)][^;]*;[ \t]*\r?\n?/gim,
+    ""
+  )
+}
+
+/**
+ * Cache of compiled Tailwind design systems, keyed by entry CSS. Compiling
+ * (parsing all of Tailwind + theme) is the expensive step; `build(candidates)`
+ * is cheap, so we compile once per distinct theme and reuse the `build` fn
+ * across renders.
+ */
+const _compileCache = new Map<
+  string,
+  Promise<(candidates: string[]) => string>
+>()
+
+async function getBuild(
+  entryCss: string
+): Promise<(candidates: string[]) => string> {
+  let cached = _compileCache.get(entryCss)
+  if (!cached) {
+    cached = (async () => {
+      const { compile } = await import("@tailwindcss/node")
+      const require = createRequire(import.meta.url)
+      // Resolve the tailwindcss package dir as the compile base so
+      // `@import "tailwindcss"` resolves to its bundled CSS.
+      const base = dirname(require.resolve("tailwindcss/package.json"))
+      const { build } = await compile(entryCss, {
+        base,
+        onDependency: () => {},
+      })
+      return build
+    })()
+    _compileCache.set(entryCss, cached)
+  }
+  return cached
+}
+
 export function tailwindBridgeExtension(
   options: TailwindBridgeExtensionOptions = {}
 ): ContextExtension {
-  const cdnUrl = options.cdnUrl ?? DEFAULT_CDN_URL
-  const themeExtend = options.themeExtend ?? DEFAULT_THEME_EXTEND
-  const configScript = buildConfigScript(themeExtend as Record<string, unknown>)
-  const cdnScript = `<script src="${cdnUrl}"></script>`
+  const mode = options.mode ?? "compile"
+  const themeExtend = (options.themeExtend ?? DEFAULT_THEME_EXTEND) as Record<
+    string,
+    unknown
+  >
 
-  return async () => {
-    return {
-      // No context additions — the bridge is purely a body transform.
+  // ── CDN mode (legacy, CSP-free previews only) ──────────────────────────
+  if (mode === "cdn") {
+    const cdnUrl = options.cdnUrl ?? DEFAULT_CDN_URL
+    const configScript = buildConfigScript(themeExtend)
+    const cdnScript = `<script src="${cdnUrl}"></script>`
+    return async () => ({
       contextAdditions: {},
       transformBody: body => `${body}\n${cdnScript}\n${configScript}`,
-    }
+    })
   }
+
+  // ── Compile mode (default, CSP-safe inline <style>) ────────────────────
+  const themeCss = options.themeCss ?? themeExtendToThemeCss(themeExtend)
+  const entryCss = buildEntryCss(themeCss)
+
+  return async () => ({
+    contextAdditions: {},
+    transformBody: async body => {
+      try {
+        const build = await getBuild(entryCss)
+        const candidates = extractClasses(body)
+        const compiled = stripSelfReferentialRootDecls(build(candidates))
+        return `${body}\n<style data-canvakit-tailwind="compiled">\n${compiled}\n</style>`
+      } catch (err) {
+        // Never break a render on a compile failure — fall back to the CDN
+        // script (best-effort; works standalone, blocked under CSP) and warn.
+        console.warn(
+          `[canvakit-designkit] Tailwind compile failed, falling back to CDN: ${
+            err instanceof Error ? err.message : String(err)
+          }`
+        )
+        const cdnUrl = options.cdnUrl ?? DEFAULT_CDN_URL
+        const configScript = buildConfigScript(themeExtend)
+        return `${body}\n<script src="${cdnUrl}"></script>\n${configScript}`
+      }
+    },
+  })
 }

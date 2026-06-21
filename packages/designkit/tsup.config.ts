@@ -11,6 +11,11 @@ export default createTsupConfig({
   format: ["esm"],
   splitting: true,
   dts: true,
-  external: ["@canvakit/core", "@agstudio/design-kit"],
+  external: [
+    "@canvakit/core",
+    "@agstudio/design-kit",
+    "@tailwindcss/node",
+    "tailwindcss",
+  ],
   noExternal: [],
 })
