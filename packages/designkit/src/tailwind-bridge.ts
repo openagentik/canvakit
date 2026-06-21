@@ -235,9 +235,70 @@ function themeExtendToThemeCss(themeExtend: Record<string, unknown>): string {
   return decls.join("\n")
 }
 
+/**
+ * Tailwind's default size scale (the v4 `--container-*` named scale, e.g.
+ * `lg → 32rem`). Re-emitted into the sizing namespaces below to UNDO an
+ * unwanted collision: the designkit spacing tokens are mapped into the v4
+ * `--spacing-*` namespace (so `p-lg`/`m-lg`/`gap-lg` theme correctly), but
+ * in v4 that *same* `--spacing-*` namespace also feeds the sizing utilities
+ * (`max-w-*`, `w-*`, `min-w-*`, `h-*`, …) for named keys — and takes
+ * precedence over `--container-*`. So `--spacing-lg` (1.5rem) would shadow
+ * `max-w-lg` (32rem) and render cards far too narrow. Re-declaring the size
+ * scale in the higher-precedence sizing namespaces restores stock behaviour
+ * for size utilities while leaving `--spacing-*` to drive padding/margin/gap.
+ */
+const STANDARD_SIZE_SCALE: Record<string, string> = {
+  "3xs": "16rem",
+  "2xs": "18rem",
+  xs: "20rem",
+  sm: "24rem",
+  md: "28rem",
+  lg: "32rem",
+  xl: "36rem",
+  "2xl": "42rem",
+  "3xl": "48rem",
+  "4xl": "56rem",
+  "5xl": "64rem",
+  "6xl": "72rem",
+  "7xl": "80rem",
+}
+
+/**
+ * v4 sizing namespaces that otherwise fall back to `--spacing-*` for named
+ * keys. Re-declaring the standard scale here wins over the designkit spacing
+ * tokens (namespace precedence, independent of source order), so a named
+ * size utility (`max-w-lg`, `w-lg`, …) resolves to Tailwind's standard value
+ * instead of a designkit spacing token. `--container-*` is the canonical
+ * source for `max-w-*`; the rest pin width/height utilities to the same scale.
+ */
+const SIZE_NAMESPACES = [
+  "--container-",
+  "--width-",
+  "--min-width-",
+  "--max-width-",
+  "--height-",
+  "--min-height-",
+  "--max-height-",
+] as const
+
+/**
+ * Standard size-scale declarations for the sizing namespaces. Emitted FIRST
+ * in the `@theme` block so a v4-native caller's `themeCss` can still override
+ * any specific key (same-namespace, later-wins).
+ */
+function buildStandardSizingCss(): string {
+  const decls: string[] = []
+  for (const ns of SIZE_NAMESPACES) {
+    for (const [key, value] of Object.entries(STANDARD_SIZE_SCALE)) {
+      decls.push(`  ${ns}${key}: ${value};`)
+    }
+  }
+  return decls.join("\n")
+}
+
 /** Build the full Tailwind v4 entry CSS (reset + utilities + theme). */
 function buildEntryCss(themeCss: string): string {
-  return `@import "tailwindcss";\n@theme inline {\n${themeCss}\n}\n`
+  return `@import "tailwindcss";\n@theme inline {\n${buildStandardSizingCss()}\n${themeCss}\n}\n`
 }
 
 /**
