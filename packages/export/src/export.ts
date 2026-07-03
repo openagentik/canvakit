@@ -87,12 +87,20 @@ function resolveExport(opts: ExportOptions): ResolvedExport {
   return { format, name: opts.name ?? "canvas", page, pageSpec, pageCss }
 }
 
+/** True when a remote browser-service endpoint is configured (see
+ *  `ensureRenderEndpoint` in host apps) — canvakit should target it over CDP
+ *  instead of spawning a local Chrome that container deployments don't have. */
+function wantsRemoteBrowser(): boolean {
+  return Boolean(process.env.CANVAKIT_BROWSER_WS_ENDPOINT?.trim())
+}
+
 /**
  * Pick the renderer for a `pdf`: an injected renderer always wins; otherwise a
- * spec asking for document chrome (running header/footer/page numbers) — or
- * `CANVAKIT_RENDERER=cdp` — selects the CDP renderer (the only one that can
- * render them), built with those header/footer/page-number directives. Else the
- * env/CLI default from {@link resolveRenderer}.
+ * spec asking for document chrome (running header/footer/page numbers), a
+ * configured remote browser endpoint, or `CANVAKIT_RENDERER=cdp` — selects the
+ * CDP renderer (the only one that can render document chrome or reach a
+ * remote browser), built with those header/footer/page-number directives.
+ * Else the env/CLI default from {@link resolveRenderer}.
  */
 function pdfRenderer(
   opts: ExportOptions,
@@ -100,13 +108,28 @@ function pdfRenderer(
 ): ChromeRenderer {
   if (opts.renderer) return opts.renderer
   const env = process.env.CANVAKIT_RENDERER?.trim().toLowerCase()
-  if (env === "cdp" || wantsDocumentChrome(pageSpec)) {
+  if (env === "cdp" || wantsDocumentChrome(pageSpec) || wantsRemoteBrowser()) {
     return cdpChromeRenderer({
       header: pageSpec?.header,
       footer: pageSpec?.footer,
       pageNumbers: pageSpec?.pageNumbers,
       chrome: opts.chrome,
     })
+  }
+  return resolveRenderer(opts)
+}
+
+/**
+ * Pick the renderer for a `png`: injected renderer wins; a configured remote
+ * browser endpoint or `CANVAKIT_RENDERER=cdp` selects the CDP renderer (the
+ * png format has no document chrome, so no header/footer/page-numbers here).
+ * Else the env/CLI default from {@link resolveRenderer}.
+ */
+function pngRenderer(opts: ExportOptions): ChromeRenderer {
+  if (opts.renderer) return opts.renderer
+  const env = process.env.CANVAKIT_RENDERER?.trim().toLowerCase()
+  if (env === "cdp" || wantsRemoteBrowser()) {
+    return cdpChromeRenderer({ chrome: opts.chrome })
   }
   return resolveRenderer(opts)
 }
@@ -176,7 +199,7 @@ export async function exportHtml(
         filename: `${name}.zip`,
       }
     case "png": {
-      const renderer = resolveRenderer(opts)
+      const renderer = pngRenderer(opts)
       return {
         format: "png",
         bytes: await renderer.toPng(html, page),
