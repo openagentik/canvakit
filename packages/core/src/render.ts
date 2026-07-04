@@ -37,6 +37,7 @@ import { resolveSources } from "./sources.js"
 import { mustacheEngine } from "./engines/mustache.js"
 import { parseTemplate } from "./frontmatter.js"
 import { readText } from "./filesystem.js"
+import { dirname, joinPath } from "./paths.js"
 import { safeJsonForScriptEmbed } from "./safe-json.js"
 import { extractTopLevelReferences } from "./template-analysis.js"
 
@@ -215,6 +216,8 @@ async function renderWithGraph(
       tool: toolCtx,
       toolRegistry: input.toolRegistry,
       workspaceResolver: input.workspaceResolver,
+      // `file` / `query` paths resolve relative to THIS template's dir.
+      baseDir: dirname(input.templatePath),
     }),
     resolveImports(
       template.frontmatter.imports,
@@ -233,6 +236,25 @@ async function renderWithGraph(
   }
   warnings.push(...importResult.warnings)
 
+  // An empty `kind: query` resolves to `[]` — status `ok`, count 0 — so
+  // the resolver's "no files matched" reason never fires. Flag it (like
+  // the undeclared-identifier warning) so a silently-blank
+  // `{{#src}}…{{/src}}` render is diagnosable.
+  for (const [name, src] of Object.entries(
+    template.frontmatter.sources ?? {}
+  )) {
+    if (src.kind !== "query") continue
+    const st = statuses[name]
+    if (st && st.status === "ok" && "count" in st && st.count === 0) {
+      const patterns = Array.isArray(src.include)
+        ? src.include.join(", ")
+        : src.include
+      warnings.push(
+        `query source "${name}" matched 0 files (include: ${patterns}). The {{#${name}}}…{{/${name}}} section renders empty — check the pattern is relative to this template's directory (or absolute from the fs root).`
+      )
+    }
+  }
+
   // 4. Detect variable-vs-source collisions
   const variableDefaults = template.frontmatter.variables ?? {}
   const sourceNames = Object.keys(resolvedSources)
@@ -242,6 +264,24 @@ async function renderWithGraph(
   if (collisions.length > 0) {
     warnings.push(
       `variables shadowed by sources: ${collisions.join(", ")} — the source value wins. Rename either side if the variable was intentional.`
+    )
+  }
+
+  // Reserved-root collisions: a variable / source named `$meta`,
+  // `imports`, `_data`, `renderedAt`, … is silently overwritten by the
+  // built-in the runtime attaches last (see the merge below). Flag it —
+  // the built-in always wins, so the author's value never reaches the
+  // body and the collision would otherwise be invisible.
+  const reservedCollisions = [
+    ...new Set(
+      [...Object.keys(variableDefaults), ...sourceNames].filter(k =>
+        WELL_KNOWN_CONTEXT_ROOTS.has(k)
+      )
+    ),
+  ]
+  if (reservedCollisions.length > 0) {
+    warnings.push(
+      `declared name(s) shadow built-in context roots: ${reservedCollisions.join(", ")} — the runtime built-in ($meta / imports / _data / renderedAt / …) always wins, so these values never reach the body. Rename them.`
     )
   }
 
@@ -364,11 +404,17 @@ async function resolveImports(
 
   await Promise.all(
     Object.entries(imports).map(async ([name, spec]) => {
-      // Cycle check — same template path already in the active chain.
-      if (state.visited.has(spec.template)) {
+      // Resolve the imported template RELATIVE to the importing
+      // template's directory (an absolute `/x` resolves from the fs
+      // root). Keeps subdir templates relocatable — a sibling import is
+      // a bare name, not a full-from-root path.
+      const childPath = joinPath(dirname(parentPath), spec.template)
+
+      // Cycle check — same resolved path already in the active chain.
+      if (state.visited.has(childPath)) {
         bodies[name] = ""
         warnings.push(
-          `import "${name}": cycle detected at ${spec.template}; skipped.`
+          `import "${name}": cycle detected at ${childPath}; skipped.`
         )
         return
       }
@@ -376,11 +422,11 @@ async function resolveImports(
       // Load the imported template text.
       let raw: string
       try {
-        raw = await readText(input.filesystem, spec.template)
+        raw = await readText(input.filesystem, childPath)
       } catch (err) {
         bodies[name] = ""
         warnings.push(
-          `import "${name}": cannot read ${spec.template}: ${err instanceof Error ? err.message : String(err)}`
+          `import "${name}": cannot read ${childPath}: ${err instanceof Error ? err.message : String(err)}`
         )
         return
       }
@@ -392,7 +438,7 @@ async function resolveImports(
       const sub = await renderWithGraph(
         {
           template: raw,
-          templatePath: spec.template,
+          templatePath: childPath,
           variables: spec.variables,
           filesystem: input.filesystem,
           tool: input.tool,
@@ -403,7 +449,7 @@ async function resolveImports(
         },
         {
           depth: state.depth + 1,
-          visited: new Set([...state.visited, spec.template]),
+          visited: new Set([...state.visited, childPath]),
         }
       )
 

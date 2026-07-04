@@ -46,8 +46,9 @@
  *     to retheme a subtree.
  *
  * Order matters: this extension's `transformBody` runs after the body
- * is rendered, so the injected `<style>` lands at the end of the body.
- * The browser's HTML parser handles `<style>` anywhere in the body.
+ * is rendered. The injected `<style>` is placed inside `<head>` (just
+ * before `</head>` when the render carries a document shell; a bare
+ * fragment falls back to an append), so it never lands after `</html>`.
  */
 
 import { createRequire } from "node:module"
@@ -302,6 +303,33 @@ function buildEntryCss(themeCss: string): string {
 }
 
 /**
+ * Inject `trailing` HTML into the document `<head>` rather than after the
+ * body / `</html>`. Prefer just before `</head>`; else right after the
+ * `<head …>` open tag; else before `<body …>`; else — a bare fragment
+ * with no document shell — append. Keeps the injected `<style>` / CDN
+ * `<script>` inside the document rather than after `</html>` (which
+ * forces quirks mode / can be dropped by non-browser renderers). The
+ * append fallback for fragments matches the pre-fix behaviour so raw
+ * body snippets keep styling standalone.
+ */
+function injectIntoHead(body: string, trailing: string): string {
+  const closeHead = body.search(/<\/head\s*>/i)
+  if (closeHead >= 0) {
+    return `${body.slice(0, closeHead)}${trailing}\n${body.slice(closeHead)}`
+  }
+  const openHead = body.match(/<head\b[^>]*>/i)
+  if (openHead && openHead.index !== undefined) {
+    const at = openHead.index + openHead[0].length
+    return `${body.slice(0, at)}\n${trailing}${body.slice(at)}`
+  }
+  const openBody = body.match(/<body\b[^>]*>/i)
+  if (openBody && openBody.index !== undefined) {
+    return `${body.slice(0, openBody.index)}${trailing}\n${body.slice(openBody.index)}`
+  }
+  return `${body}\n${trailing}`
+}
+
+/**
  * Extract candidate utility class names from a rendered HTML body.
  * Reads every `class="…"` / `class='…'` (and `className`) attribute and
  * splits on whitespace. Unknown candidates are ignored by the engine, so
@@ -387,7 +415,7 @@ export function tailwindBridgeExtension(
     const cdnScript = `<script src="${cdnUrl}"></script>`
     return async () => ({
       contextAdditions: {},
-      transformBody: body => `${body}\n${cdnScript}\n${configScript}`,
+      transformBody: body => injectIntoHead(body, `${cdnScript}\n${configScript}`),
     })
   }
 
@@ -402,7 +430,10 @@ export function tailwindBridgeExtension(
         const build = await getBuild(entryCss)
         const candidates = extractClasses(body)
         const compiled = stripSelfReferentialRootDecls(build(candidates))
-        return `${body}\n<style data-canvakit-tailwind="compiled">\n${compiled}\n</style>`
+        return injectIntoHead(
+          body,
+          `<style data-canvakit-tailwind="compiled">\n${compiled}\n</style>`
+        )
       } catch (err) {
         // Never break a render on a compile failure — fall back to the CDN
         // script (best-effort; works standalone, blocked under CSP) and warn.
@@ -413,7 +444,10 @@ export function tailwindBridgeExtension(
         )
         const cdnUrl = options.cdnUrl ?? DEFAULT_CDN_URL
         const configScript = buildConfigScript(themeExtend)
-        return `${body}\n<script src="${cdnUrl}"></script>\n${configScript}`
+        return injectIntoHead(
+          body,
+          `<script src="${cdnUrl}"></script>\n${configScript}`
+        )
       }
     },
   })

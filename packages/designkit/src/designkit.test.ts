@@ -1,13 +1,42 @@
 import { afterEach, describe, expect, it } from "vitest"
+import { parseDesign } from "@agstudio/design-kit"
 import {
   _clearToolRegistry,
   render,
   type FilesystemEntry,
   type FilesystemLike,
 } from "@canvakit/core"
-import { designkitExtension, loadActiveDesign } from "./index.js"
+import {
+  DesignSourceRegistry,
+  designkitExtension,
+  loadActiveDesign,
+  tailwindBridgeExtension,
+  type DesignArtifact,
+} from "./index.js"
 
 afterEach(() => _clearToolRegistry())
+
+/**
+ * Registry whose one scheme (`test:`) returns a caller-supplied artifact
+ * verbatim — lets font tests drive `artifact.fonts[]` (which the built-in
+ * resolvers never populate) through the extension.
+ */
+function fontRegistry(artifact: DesignArtifact): DesignSourceRegistry {
+  const reg = new DesignSourceRegistry()
+  reg.register({ scheme: "test", resolve: async () => artifact })
+  return reg
+}
+
+const FONT_TOKENS: DesignArtifact["tokens"] = parseDesign(`---
+name: Fonts
+colors:
+  primary: "#111111"
+typography:
+  h1:
+    family: Fraunces
+---
+# Fonts
+`).tokens
 
 function memoryFs(files: Record<string, string>): FilesystemLike {
   const has = (p: string) =>
@@ -188,9 +217,9 @@ template: true
       filesystem: fs,
       extensions: [designkitExtension()],
     })
-    // CSS vars block appended (not prepended) so it wins the cascade.
+    // CSS vars block appended (fragment has no <head>, so it prepends).
     expect(result.body).toMatch(
-      /<style data-design-kit="root">[\s\S]*--color-primary:\s*#111111[\s\S]*<\/style>\s*$/
+      /<style data-design-kit="root">[\s\S]*--color-primary:\s*#111111[\s\S]*<\/style>/
     )
     expect(result.body).toContain(
       '<h1 style="color: var(--color-primary)">#111111</h1>'
@@ -230,7 +259,7 @@ template: true
     expect(result.body).not.toContain("data-design-kit")
   })
 
-  it("CSS vars appear AFTER the template body so they win the cascade", async () => {
+  it("injects the bridge <style> just before </head> when a doc shell is present", async () => {
     const fs = memoryFs({
       "_design/active.txt": "brand",
       "_design/brand.md": MINIMAL_DESIGN,
@@ -238,8 +267,13 @@ template: true
     const template = `---
 template: true
 ---
-<p>hello</p>
-<style>:root { --color-primary: #override }</style>
+<!doctype html>
+<html>
+  <head>
+    <style>:root { --color-primary: #override }</style>
+  </head>
+  <body><p>hello</p></body>
+</html>
 `
     const result = await render({
       template,
@@ -248,8 +282,34 @@ template: true
     })
     const override = result.body.indexOf("#override")
     const injected = result.body.indexOf('data-design-kit="root"')
-    expect(override).toBeGreaterThanOrEqual(0)
+    const closeHead = result.body.indexOf("</head>")
+    const closeHtml = result.body.indexOf("</html>")
+    // Injected AFTER the template's own <head> style (wins cascade) but
+    // still INSIDE <head> — never after </html>.
     expect(injected).toBeGreaterThan(override)
+    expect(injected).toBeLessThan(closeHead)
+    expect(injected).toBeLessThan(closeHtml)
+  })
+
+  it("prepends the bridge <style> for a bare fragment with no <head>", async () => {
+    const fs = memoryFs({
+      "_design/active.txt": "brand",
+      "_design/brand.md": MINIMAL_DESIGN,
+    })
+    const template = `---
+template: true
+---
+<p>hello</p>
+`
+    const result = await render({
+      template,
+      filesystem: fs,
+      extensions: [designkitExtension()],
+    })
+    const injected = result.body.indexOf('data-design-kit="root"')
+    const paragraph = result.body.indexOf("<p>hello</p>")
+    expect(injected).toBeGreaterThanOrEqual(0)
+    expect(injected).toBeLessThan(paragraph)
   })
 
   it("uses frontmatter `design:` hint when no workspace design present", async () => {
@@ -267,5 +327,172 @@ design: dk:heritage
     })
     expect(result.body).toContain('data-brand="Heritage"')
     expect(result.body).toMatch(/<style data-design-kit="root">/)
+  })
+})
+
+describe("designkitExtension — font modes", () => {
+  const template = `---
+template: true
+design: test:x
+---
+<p>ok</p>
+`
+
+  it("defaults to link mode — emits Google Fonts <link>, no @font-face", async () => {
+    const registry = fontRegistry({ tokens: FONT_TOKENS })
+    const result = await render({
+      template,
+      filesystem: memoryFs({}),
+      extensions: [designkitExtension({ registry })],
+    })
+    // Auto-detected from typography (no explicit fonts[]): family Fraunces.
+    expect(result.body).toContain('data-design-kit="fonts"')
+    expect(result.body).toContain("family=Fraunces")
+    expect(result.body).not.toContain("@font-face")
+  })
+
+  it("link mode honours per-face weights from artifact.fonts[]", async () => {
+    const registry = fontRegistry({
+      tokens: FONT_TOKENS,
+      fonts: [
+        { family: "Fraunces", weights: [900, 400] },
+        { family: "Fraunces", weights: [400, 600] },
+      ],
+    })
+    const result = await render({
+      template,
+      filesystem: memoryFs({}),
+      extensions: [designkitExtension({ registry, fonts: "link" })],
+    })
+    // Union of weights across faces, sorted ascending, deduped.
+    expect(result.body).toContain("family=Fraunces:wght@400;600;900")
+  })
+
+  it("link mode falls back to the default weight axis when none declared", async () => {
+    const registry = fontRegistry({
+      tokens: FONT_TOKENS,
+      fonts: [{ family: "Fraunces" }],
+    })
+    const result = await render({
+      template,
+      filesystem: memoryFs({}),
+      extensions: [designkitExtension({ registry, fonts: "link" })],
+    })
+    expect(result.body).toContain("family=Fraunces:wght@400;500;600;700")
+  })
+
+  it("none mode emits neither <link> nor @font-face", async () => {
+    const registry = fontRegistry({
+      tokens: FONT_TOKENS,
+      fonts: [{ family: "Fraunces", weights: [400], href: "fonts/f.woff2" }],
+    })
+    const result = await render({
+      template,
+      filesystem: memoryFs({}),
+      extensions: [designkitExtension({ registry, fonts: "none" })],
+    })
+    expect(result.body).not.toContain("data-design-kit=\"fonts\"")
+    expect(result.body).not.toContain("@font-face")
+    // The :root vars are still emitted.
+    expect(result.body).toContain('data-design-kit="root"')
+  })
+
+  it("embed mode inlines @font-face with a base64 data: src from a fs read", async () => {
+    // Font bytes "ABC" → base64 "QUJD".
+    const registry = fontRegistry({
+      tokens: FONT_TOKENS,
+      fonts: [{ family: "Fraunces", weights: [400, 700], href: "fonts/f.woff2" }],
+    })
+    const result = await render({
+      template,
+      filesystem: memoryFs({ "fonts/f.woff2": "ABC" }),
+      extensions: [designkitExtension({ registry, fonts: "embed" })],
+    })
+    expect(result.body).toContain("@font-face")
+    expect(result.body).toContain("font-family: 'Fraunces'")
+    expect(result.body).toContain(
+      "src: url(data:font/woff2;base64,QUJD) format('woff2')"
+    )
+    // One @font-face per weight.
+    expect(result.body).toContain("font-weight: 400")
+    expect(result.body).toContain("font-weight: 700")
+    // No Google Fonts <link> in embed mode.
+    expect(result.body).not.toContain('data-design-kit="fonts"')
+  })
+
+  it("embed mode uses a data: href verbatim", async () => {
+    const registry = fontRegistry({
+      tokens: FONT_TOKENS,
+      fonts: [
+        {
+          family: "Fraunces",
+          weights: [400],
+          href: "data:font/woff2;base64,ZZZ",
+        },
+      ],
+    })
+    const result = await render({
+      template,
+      filesystem: memoryFs({}),
+      extensions: [designkitExtension({ registry, fonts: "embed" })],
+    })
+    expect(result.body).toContain("src: url(data:font/woff2;base64,ZZZ);")
+  })
+
+  it("embed mode warns once and skips a face whose file cannot be read (never throws)", async () => {
+    const registry = fontRegistry({
+      tokens: FONT_TOKENS,
+      fonts: [{ family: "Fraunces", weights: [400], href: "fonts/missing.woff2" }],
+    })
+    const result = await render({
+      template,
+      filesystem: memoryFs({}),
+      extensions: [designkitExtension({ registry, fonts: "embed" })],
+    })
+    // Render still succeeds; the skipped face leaves no @font-face.
+    expect(result.body).toContain("<p>ok</p>")
+    expect(result.body).not.toContain("@font-face")
+    expect(result.body).toContain('data-design-kit="root"')
+  })
+})
+
+describe("tailwindBridgeExtension — head injection", () => {
+  it("cdn mode injects the script into <head>, not after </html>", async () => {
+    const template = `---
+template: true
+---
+<!doctype html>
+<html>
+  <head><title>t</title></head>
+  <body><div class="bg-primary">x</div></body>
+</html>
+`
+    const result = await render({
+      template,
+      filesystem: memoryFs({}),
+      extensions: [tailwindBridgeExtension({ mode: "cdn" })],
+    })
+    const script = result.body.indexOf("cdn.tailwindcss.com")
+    const closeHead = result.body.indexOf("</head>")
+    const closeHtml = result.body.indexOf("</html>")
+    expect(script).toBeGreaterThanOrEqual(0)
+    expect(script).toBeLessThan(closeHead)
+    expect(script).toBeLessThan(closeHtml)
+  })
+
+  it("cdn mode appends for a bare fragment with no doc shell", async () => {
+    const template = `---
+template: true
+---
+<div class="bg-primary">x</div>
+`
+    const result = await render({
+      template,
+      filesystem: memoryFs({}),
+      extensions: [tailwindBridgeExtension({ mode: "cdn" })],
+    })
+    const div = result.body.indexOf('<div class="bg-primary">')
+    const script = result.body.indexOf("cdn.tailwindcss.com")
+    expect(script).toBeGreaterThan(div)
   })
 })

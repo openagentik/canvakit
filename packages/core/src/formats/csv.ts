@@ -87,7 +87,14 @@ function parseRecords(raw: string, delim: string): string[][] {
       continue
     }
     if (ch === "\r") {
-      // CRLF — consume the \n on the next iteration.
+      // CRLF — let the following \n terminate the record. A lone CR
+      // (classic-Mac line ending) has no following \n, so terminate the
+      // record here rather than folding every row into one.
+      if (raw[i + 1] === "\n") continue
+      current.push(field)
+      records.push(current)
+      current = []
+      field = ""
       continue
     }
     if (ch === "\n") {

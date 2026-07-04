@@ -17,6 +17,7 @@
 import picomatch from "picomatch"
 import { parseByExtension, type ParsedFormat } from "../formats/index.js"
 import { readText, type FilesystemLike } from "../filesystem.js"
+import { joinPath } from "../paths.js"
 import type { QuerySource } from "../spec.js"
 
 const MAX_FILES = 200
@@ -28,11 +29,15 @@ export interface QueryResultEntry {
 
 export async function resolveQuery(
   source: QuerySource,
-  fs: FilesystemLike
+  fs: FilesystemLike,
+  baseDir = ""
 ): Promise<QueryResultEntry[]> {
-  const includes = Array.isArray(source.include)
+  const rawIncludes = Array.isArray(source.include)
     ? [...source.include]
     : [source.include]
+  // Resolve each include pattern RELATIVE to the importing template's
+  // directory (an absolute `/x` pattern resolves from the fs root).
+  const includes = rawIncludes.map(p => joinPath(baseDir, p))
   const paths = await walkIncludes(fs, includes)
   const parsed = await Promise.all(paths.map(p => readAndParse(fs, p)))
   const entries: QueryResultEntry[] = []

@@ -186,6 +186,32 @@ sources: { srcA: { kind: tool, ref: srcA } }
     expect(result.warnings.some(w => /shadowed by sources/.test(w))).toBe(true)
   })
 
+  it("warns when a source/variable name shadows a built-in context root", async () => {
+    const template = `---
+template: true
+variables: { _data: mine }
+sources: { $meta: { kind: static, value: x } }
+---
+{{_data}}
+`
+    const result = await render({ template, filesystem: memoryFs({}) })
+    expect(
+      result.warnings.some(w => /shadow built-in context roots/.test(w))
+    ).toBe(true)
+  })
+
+  it("warns when a kind:query source matches 0 files (empty, not missing)", async () => {
+    const template = `---
+template: true
+sources: { posts: { kind: query, include: posts/*.md } }
+---
+{{#posts}}{{data.title}}{{/posts}}
+`
+    const result = await render({ template, filesystem: memoryFs({}) })
+    expect(result.statuses.posts?.status).toBe("ok")
+    expect(result.warnings.some(w => /matched 0 files/.test(w))).toBe(true)
+  })
+
   it("caller variables override template defaults but lose to sources", async () => {
     registerTool("srcA", async () => "from-source")
     const template = `---

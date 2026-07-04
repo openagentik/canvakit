@@ -21,6 +21,7 @@ export {
 export {
   designkitExtension,
   type DesignkitExtensionOptions,
+  type FontMode,
 } from "./context-extension.js"
 export {
   tailwindBridgeExtension,

@@ -199,6 +199,66 @@ B[{{{imports.a}}}]
     expect(result.body.startsWith("A[")).toBe(true)
   })
 
+  it("resolves import + kind:file paths RELATIVE to the importing template's dir", async () => {
+    const fs = memoryFs({
+      "sections/a.canvakit.html": `---
+template: true
+sources:
+  note: { kind: file, path: "note.md" }
+imports:
+  sib: { template: "b.canvakit.html" }
+---
+A[{{{imports.sib}}}]<i>{{note.title}}</i>
+`,
+      "sections/b.canvakit.html": `---
+template: true
+---
+B-body
+`,
+      "sections/note.md": `---
+title: Sibling note
+---
+`,
+    })
+    const result = await render({
+      template: await fs
+        .readFile("sections/a.canvakit.html")
+        .then(v => (typeof v === "string" ? v : new TextDecoder().decode(v))),
+      templatePath: "sections/a.canvakit.html",
+      filesystem: fs,
+    })
+    // Bare sibling names resolve within sections/, not from the fs root.
+    expect(result.warnings).toEqual([])
+    expect(result.body).toContain("A[B-body\n]")
+    expect(result.body).toContain("<i>Sibling note</i>")
+  })
+
+  it("an absolute `/x` import path stays fs-root-relative (baseDir ignored)", async () => {
+    const fs = memoryFs({
+      "sections/a.canvakit.html": `---
+template: true
+imports:
+  root: { template: "/shared/header.canvakit.html" }
+---
+[{{{imports.root}}}]
+`,
+      "shared/header.canvakit.html": `---
+template: true
+---
+ROOT-HEADER
+`,
+    })
+    const result = await render({
+      template: await fs
+        .readFile("sections/a.canvakit.html")
+        .then(v => (typeof v === "string" ? v : new TextDecoder().decode(v))),
+      templatePath: "sections/a.canvakit.html",
+      filesystem: fs,
+    })
+    expect(result.warnings).toEqual([])
+    expect(result.body).toContain("ROOT-HEADER")
+  })
+
   it("propagates extensions into imports (designkit themes children)", async () => {
     const fs = memoryFs({
       "parts/child.canvakit.html": `---

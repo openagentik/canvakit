@@ -53,6 +53,15 @@ describe("parseCsv", () => {
     expect(doc.rows).toEqual([{ a: "1", b: "2" }])
   })
 
+  it("handles lone-CR (classic-Mac) line endings", () => {
+    const doc = parseCsv("a,b\rc,d\re,f\r")
+    expect(doc.columns).toEqual(["a", "b"])
+    expect(doc.rows).toEqual([
+      { a: "c", b: "d" },
+      { a: "e", b: "f" },
+    ])
+  })
+
   it("handles BOM", () => {
     const doc = parseCsv("﻿a,b\n1,2\n")
     expect(doc.columns).toEqual(["a", "b"])

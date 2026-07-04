@@ -41,6 +41,14 @@ export interface ResolveContext {
   /** Forwarded verbatim to tool resolvers. */
   tool: ToolContext
   /**
+   * Directory of the template whose sources these are — used to resolve
+   * `file` / `query` paths RELATIVE to the importing template (an
+   * absolute `/x` path resolves from the fs root). Defaults to `""`
+   * (workspace root) when omitted, preserving root-relative behaviour
+   * for callers that don't thread a base dir.
+   */
+  baseDir?: string
+  /**
    * Per-call tool registry. When set, `kind: tool` resolution goes
    * through this registry; otherwise we fall back to the module-level
    * default singleton. Server contexts that take user-supplied tools
@@ -238,9 +246,9 @@ async function dispatchV1(
     case "static":
       return resolveStatic(source)
     case "file":
-      return resolveFile(source, ctx.fs)
+      return resolveFile(source, ctx.fs, ctx.baseDir)
     case "query":
-      return resolveQuery(source, ctx.fs)
+      return resolveQuery(source, ctx.fs, ctx.baseDir)
   }
 }
 
