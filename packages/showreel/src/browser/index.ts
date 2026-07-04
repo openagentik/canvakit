@@ -235,7 +235,7 @@ export async function runCapture(
  * `fps` and let the assembly stage rescale to a uniform CFR against the
  * measured per-item durations. Throws if no frames were captured.
  */
-function encodeFramesToMp4(
+export function encodeFramesToMp4(
   frames: Buffer[],
   fps: number,
   outPath: string,
