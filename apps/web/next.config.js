@@ -5,6 +5,14 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // @tailwindcss/node and lightningcss use native .node binaries — they cannot
+  // be bundled by Turbopack. Keep them as runtime externals so Node resolves
+  // them from node_modules at request time.
+  serverExternalPackages: [
+    "@tailwindcss/node",
+    "@tailwindcss/oxide",
+    "lightningcss",
+  ],
   output: "standalone",
   // Pin the tracing root to the monorepo root (4 up) so the standalone
   // server.js lands at the deterministic path the Docker assembly relies on.
