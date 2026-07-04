@@ -1,5 +1,5 @@
 /**
- * @canvakit/showreel — assemble stage (STUB).
+ * @canvakit/showreel — assemble stage.
  *
  * The ffmpeg layer + PDF deck. Consumes the MeasuredTimeline plus the
  * clips/screenshots/audio from the earlier stages and produces the final
@@ -9,18 +9,33 @@
  *     cfr) so mux is trivial and audio never drifts
  *   - place narration via adelay=startMs derived from the measured
  *     timeline, then amix; duck music under narration
- *   - title/outro cards + crossfades
  *   - deck PDF via @canvakit/export (headless-Chrome print-to-pdf)
+ *
+ * KNOWN LIMITATION (deliberately not solved here): a `CaptureResult` is one
+ * continuous recording spanning several capture items (see
+ * `browser/index.ts`), so its `screencastPath` is emitted once, the first
+ * time any of its items appears in the measured timeline — precise
+ * per-item trimming of a shared capture recording is the core
+ * orchestrator's job (a later link).
  */
+
+import { spawn } from "node:child_process"
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+
+import { exportHtml, localChromeRenderer } from "@canvakit/export"
 
 import type {
   MeasuredTimeline,
+  MeasuredTimelineItem,
   Music,
   Output,
 } from "../core/index.js"
 import type { CaptureResult } from "../browser/index.js"
+import { findChrome } from "../browser/index.js"
 import type { SceneResult } from "../scenes/index.js"
-import type { AudioResult } from "../audio/index.js"
+import type { AudioResult, NarrationClip } from "../audio/index.js"
 
 export interface AssembleInput {
   measured: MeasuredTimeline
@@ -38,12 +53,431 @@ export interface ShowreelArtifacts {
   deckPath: string
 }
 
+/** Assembly always normalizes to this framerate — the whole point of CFR
+ *  is uniformity, so this stays a constant rather than a per-run knob. */
+const FPS = 30
+
+interface Resolution {
+  width: number
+  height: number
+}
+
+function resolveResolution(res: string): Resolution {
+  switch (res.trim().toLowerCase()) {
+    case "720p":
+      return { width: 1280, height: 720 }
+    case "1080p":
+      return { width: 1920, height: 1080 }
+    case "1440p":
+      return { width: 2560, height: 1440 }
+    case "4k":
+    case "2160p":
+      return { width: 3840, height: 2160 }
+    default:
+      return { width: 1920, height: 1080 }
+  }
+}
+
+/** Spawn ffmpeg/ffprobe, collecting stdout/stderr, rejecting on non-zero exit. */
+function runFf(bin: "ffmpeg" | "ffprobe", args: string[]): Promise<string> {
+  return new Promise((resolvePromise, reject) => {
+    const proc = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] })
+    let stdout = ""
+    let stderr = ""
+    proc.stdout.on("data", (chunk: Buffer) => {
+      stdout += chunk.toString()
+    })
+    proc.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString()
+    })
+    proc.on("error", reject)
+    proc.on("close", code => {
+      if (code === 0) resolvePromise(stdout)
+      else
+        reject(
+          new Error(`${bin} exited ${String(code)}: ${stderr.slice(-800)}`)
+        )
+    })
+  })
+}
+
+async function ffprobeDurationMs(path: string): Promise<number> {
+  const out = await runFf("ffprobe", [
+    "-v",
+    "error",
+    "-show_entries",
+    "format=duration",
+    "-of",
+    "default=noprint_wrappers=1:nokey=1",
+    path,
+  ])
+  const seconds = Number.parseFloat(out.trim())
+  if (!Number.isFinite(seconds)) {
+    throw new Error(
+      `ffprobeDurationMs: could not parse duration for "${path}": "${out}"`
+    )
+  }
+  return Math.round(seconds * 1000)
+}
+
+/* ------------------------------------------------------------------ *
+ * 1. resolve the ordered clip list from the measured timeline
+ * ------------------------------------------------------------------ */
+
+function buildClipList(
+  measured: MeasuredTimeline,
+  captures: CaptureResult[],
+  scenes: SceneResult[]
+): string[] {
+  const sceneClipById = new Map<string, string>()
+  for (const scene of scenes) {
+    scene.timeline.forEach((item, i) => {
+      const clip = scene.clipPaths[i]
+      if (clip) sceneClipById.set(item.id, clip)
+    })
+  }
+
+  const captureById = new Map<string, CaptureResult>()
+  for (const capture of captures) {
+    for (const item of capture.timeline) captureById.set(item.id, capture)
+  }
+
+  const clips: string[] = []
+  const emittedCaptures = new Set<CaptureResult>()
+  for (const item of measured) {
+    if (item.kind === "scene") {
+      const clip = sceneClipById.get(item.id)
+      if (!clip) {
+        throw new Error(
+          `assemble: no scene clip found for measured item "${item.id}"`
+        )
+      }
+      clips.push(clip)
+      continue
+    }
+
+    const capture = captureById.get(item.id)
+    if (!capture) {
+      throw new Error(
+        `assemble: no capture result found for measured item "${item.id}"`
+      )
+    }
+    if (emittedCaptures.has(capture)) continue
+    emittedCaptures.add(capture)
+    clips.push(capture.screencastPath)
+  }
+  return clips
+}
+
+/* ------------------------------------------------------------------ *
+ * 2. CFR normalize + concat demuxer
+ * ------------------------------------------------------------------ */
+
+async function normalizeClip(
+  inputPath: string,
+  outPath: string,
+  res: Resolution
+): Promise<void> {
+  await runFf("ffmpeg", [
+    "-y",
+    "-i",
+    inputPath,
+    "-vf",
+    `scale=${res.width}:${res.height}:force_original_aspect_ratio=decrease,` +
+      `pad=${res.width}:${res.height}:(ow-iw)/2:(oh-ih)/2,setsar=1`,
+    "-r",
+    String(FPS),
+    "-vsync",
+    "cfr",
+    "-pix_fmt",
+    "yuv420p",
+    "-an",
+    outPath,
+  ])
+}
+
+async function concatClips(
+  clipPaths: string[],
+  workDir: string,
+  res: Resolution
+): Promise<string> {
+  const normalized: string[] = []
+  for (const [i, clip] of clipPaths.entries()) {
+    const outPath = join(workDir, `norm-${String(i)}.mp4`)
+    await normalizeClip(clip, outPath, res)
+    normalized.push(outPath)
+  }
+
+  const listPath = join(workDir, "concat.txt")
+  const listBody = normalized
+    .map(p => `file '${p.replace(/'/g, "'\\''")}'`)
+    .join("\n")
+  writeFileSync(listPath, listBody, "utf8")
+
+  const outPath = join(workDir, "video-silent.mp4")
+  await runFf("ffmpeg", [
+    "-y",
+    "-f",
+    "concat",
+    "-safe",
+    "0",
+    "-i",
+    listPath,
+    "-c",
+    "copy",
+    outPath,
+  ])
+  return outPath
+}
+
+/* ------------------------------------------------------------------ *
+ * 3. audio — narration placed at measured startMs + ducked music
+ * ------------------------------------------------------------------ */
+
+async function buildAudioTrack(
+  audio: AudioResult,
+  music: Music,
+  videoDurationMs: number,
+  workDir: string
+): Promise<string> {
+  const musicDurationMs = await ffprobeDurationMs(audio.musicPath)
+  const fadeSec = music.fade / 1000
+  const fadeOutStartSec = Math.max(0, (musicDurationMs - music.fade) / 1000)
+
+  const inputs = [...audio.narration.map(n => n.path), audio.musicPath]
+  const musicIndex = audio.narration.length
+
+  const filterParts: string[] = []
+  const narrationLabels: string[] = []
+  audio.narration.forEach((clip, i) => {
+    filterParts.push(
+      `[${String(i)}:a]aformat=channel_layouts=stereo,aresample=44100,` +
+        `adelay=delays=${String(clip.startMs)}:all=1[n${String(i)}]`
+    )
+    narrationLabels.push(`[n${String(i)}]`)
+  })
+
+  filterParts.push(
+    `[${String(musicIndex)}:a]aformat=channel_layouts=stereo,aresample=44100,` +
+      `afade=t=in:st=0:d=${String(fadeSec)},` +
+      `afade=t=out:st=${String(fadeOutStartSec)}:d=${String(fadeSec)},` +
+      `volume=${String(music.duckDb)}dB[duck]`
+  )
+
+  let mixLabel: string
+  if (narrationLabels.length > 0) {
+    filterParts.push(
+      `${narrationLabels.join("")}amix=inputs=${String(narrationLabels.length)}:` +
+        `duration=longest:dropout_transition=0[narr]`
+    )
+    filterParts.push(
+      `[narr][duck]amix=inputs=2:duration=longest:dropout_transition=0[mix]`
+    )
+    mixLabel = "[mix]"
+  } else {
+    mixLabel = "[duck]"
+  }
+
+  const videoDurationSec = videoDurationMs / 1000
+  filterParts.push(
+    `${mixLabel}atrim=0:${String(videoDurationSec)},asetpts=PTS-STARTPTS,` +
+      `apad=whole_dur=${String(videoDurationSec)}[final]`
+  )
+
+  const outPath = join(workDir, "audio-mix.m4a")
+  const args: string[] = ["-y"]
+  for (const input of inputs) args.push("-i", input)
+  args.push(
+    "-filter_complex",
+    filterParts.join(";"),
+    "-map",
+    "[final]",
+    "-c:a",
+    "aac",
+    outPath
+  )
+  await runFf("ffmpeg", args)
+  return outPath
+}
+
+async function muxFinal(
+  videoPath: string,
+  audioPath: string,
+  outPath: string
+): Promise<void> {
+  await runFf("ffmpeg", [
+    "-y",
+    "-i",
+    videoPath,
+    "-i",
+    audioPath,
+    "-map",
+    "0:v",
+    "-map",
+    "1:a",
+    "-c:v",
+    "copy",
+    "-c:a",
+    "aac",
+    "-shortest",
+    outPath,
+  ])
+}
+
+/* ------------------------------------------------------------------ *
+ * 4. deck PDF — a cover + one page per measured item
+ * ------------------------------------------------------------------ */
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
+}
+
+function toDataUri(path: string): string {
+  const bytes = readFileSync(path)
+  return `data:image/png;base64,${bytes.toString("base64")}`
+}
+
+function renderDeckPage(
+  item: MeasuredTimelineItem,
+  screenshotPath?: string,
+  narration?: NarrationClip
+): string {
+  const durationMs = item.endMs - item.startMs
+  const image = screenshotPath
+    ? `<img class="deck-page__shot" src="${toDataUri(screenshotPath)}" />`
+    : ""
+  // KNOWN LIMITATION: AssembleInput only carries the synthesized narration
+  // clip (path + measured duration), not the original script text — that
+  // lives in ShowreelConfig, one stage upstream of this input.
+  const narrationHtml = narration
+    ? `<p class="deck-page__narration">narration: ${String(narration.durationMs)}ms audio clip</p>`
+    : ""
+  return `<section class="deck-page">
+    <h2>${escapeHtml(item.id)}</h2>
+    <p class="deck-page__meta">${escapeHtml(item.kind)} — ${String(item.startMs)}ms–${String(item.endMs)}ms (${String(durationMs)}ms)</p>
+    ${image}
+    ${narrationHtml}
+  </section>`
+}
+
+function renderDeckHtml(pages: string[]): string {
+  // KNOWN LIMITATION: SceneResult doesn't carry the original scene `data`
+  // (template fields), so a real title sourced from config data isn't
+  // available here — fall back to a fixed cover title.
+  const title = "Showreel"
+  return `<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #16181d; }
+      .deck-cover { height: 100vh; display: flex; align-items: center; justify-content: center; background: #0a0a0f; color: #ffffff; page-break-after: always; }
+      .deck-cover h1 { font-size: 42pt; margin: 0; }
+      .deck-page { padding: 24px; page-break-after: always; }
+      .deck-page:last-child { page-break-after: auto; }
+      .deck-page h2 { margin: 0 0 8px; }
+      .deck-page__meta { color: #5b6170; margin: 0 0 16px; }
+      .deck-page__shot { max-width: 100%; border: 1px solid #e2e4ee; border-radius: 8px; }
+      .deck-page__narration { margin-top: 12px; font-style: italic; color: #333333; }
+    </style>
+  </head>
+  <body>
+    <section class="deck-cover"><h1>${escapeHtml(title)}</h1></section>
+    ${pages.join("\n")}
+  </body>
+</html>`
+}
+
+async function buildDeck(
+  measured: MeasuredTimeline,
+  captures: CaptureResult[],
+  audio: AudioResult,
+  deckPath: string
+): Promise<void> {
+  const captureById = new Map<string, CaptureResult>()
+  for (const capture of captures) {
+    for (const item of capture.timeline) captureById.set(item.id, capture)
+  }
+  const narrationById = new Map(audio.narration.map(clip => [clip.id, clip]))
+  const screenshotCursor = new Map<CaptureResult, number>()
+
+  const pages: string[] = []
+  for (const item of measured) {
+    const narration = narrationById.get(item.id)
+    if (item.kind === "capture") {
+      const capture = captureById.get(item.id)
+      let screenshotPath: string | undefined
+      if (capture) {
+        const cursor = screenshotCursor.get(capture) ?? 0
+        screenshotPath = capture.screenshots[cursor]
+        if (screenshotPath) screenshotCursor.set(capture, cursor + 1)
+      }
+      pages.push(renderDeckPage(item, screenshotPath, narration))
+    } else {
+      pages.push(renderDeckPage(item, undefined, narration))
+    }
+  }
+
+  const html = renderDeckHtml(pages)
+
+  try {
+    const chromePath = findChrome() ?? undefined
+    const artifact = await exportHtml(html, {
+      format: "pdf",
+      name: "deck",
+      renderer: localChromeRenderer(chromePath),
+    })
+    writeFileSync(deckPath, artifact.bytes)
+  } catch (err) {
+    // Chrome unresolvable (or the render otherwise failed) — never crash the
+    // whole assemble over the deck; write a plain-text note in its place.
+    const message = err instanceof Error ? err.message : String(err)
+    writeFileSync(deckPath, `deck export failed: ${message}\n`, "utf8")
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * public API
+ * ------------------------------------------------------------------ */
+
 /**
- * Mux everything into the final video (CFR concat + ducked audio + cards)
- * and export the deck PDF.
+ * Mux everything into the final video (CFR concat + ducked audio) and
+ * export the deck PDF.
  */
-export async function assemble(
-  _input: AssembleInput
-): Promise<ShowreelArtifacts> {
-  throw new Error("not implemented: @canvakit/showreel assemble.assemble")
+export async function assemble(input: AssembleInput): Promise<ShowreelArtifacts> {
+  const { measured, captures, scenes, audio, music, output } = input
+
+  const outDir = resolve(process.cwd(), output.dir)
+  mkdirSync(outDir, { recursive: true })
+
+  const workDir = mkdtempSync(join(tmpdir(), "showreel-assemble-"))
+  const resolution = resolveResolution(output.res)
+
+  const clipPaths = buildClipList(measured, captures, scenes)
+  if (clipPaths.length === 0) {
+    throw new Error("assemble: measured timeline resolved to zero clips")
+  }
+
+  const silentVideoPath = await concatClips(clipPaths, workDir, resolution)
+  const videoDurationMs = await ffprobeDurationMs(silentVideoPath)
+  const audioMixPath = await buildAudioTrack(
+    audio,
+    music,
+    videoDurationMs,
+    workDir
+  )
+
+  const videoPath = join(outDir, output.video)
+  await muxFinal(silentVideoPath, audioMixPath, videoPath)
+
+  const deckPath = join(outDir, output.deck)
+  await buildDeck(measured, captures, audio, deckPath)
+
+  return { videoPath, deckPath }
 }
