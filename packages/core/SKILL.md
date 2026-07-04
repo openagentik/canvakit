@@ -1,10 +1,12 @@
 ---
 name: canvakit
 description:
-  Author Canvakit canvas templates — frontmatter-declared data sources bound to
-  a Mustache body that renders HTML. Use when an operator needs to create, edit,
-  or re-render a canvas in the guild workspace.
-version: 0.3.0
+  Author, render, and theme Canvakit canvas templates — frontmatter-declared
+  data sources bound to a Mustache body that renders HTML, composed with
+  imports: and themed via the designkit $design bridge. Covers the render-target
+  split (served page vs self-contained artifact/email/export) and the font
+  strategy that follows. Use to create, edit, or re-render a canvas.
+version: 0.4.0
 tags:
   - canvas
   - canvakit
@@ -286,9 +288,10 @@ the canvas renders cleanly even when no DESIGN.md is active:
 </style>
 ```
 
-When the guild's active DESIGN.md re-themes the canvas, the bridge's `:root`
-block (appended at end of body) overrides these defaults via the cascade. You
-don't have to re-render.
+When the guild's active DESIGN.md re-themes the canvas, the bridge injects its
+`:root` block into `<head>` (just before `</head>`, after any template `<head>`
+styles) so it overrides these defaults via the cascade. You don't have to
+re-render.
 
 ### Rendering tool results — Mustache doesn't auto-stringify
 
@@ -560,9 +563,57 @@ descendant `var()` reference) from the closest ancestor that sets it.
 - ❌ Hard-coding hex colors in classes (`bg-[#6366f1]`) — defeats the
   re-theming. Use the named utility or the var.
 - ❌ Re-declaring `:root { --color-*: ... }` inside the template body — the
-  designkit bridge appends its own `:root` block at the end of body, so yours
-  loses the cascade. Override per-element with inline `style="--color-x: ..."`
-  or via a local class as shown above.
+  designkit bridge injects its own `:root` block near the end of `<head>`, which
+  overrides same-property `:root` declarations appearing earlier in the document.
+  For a local override use inline `style="--color-x: ..."` or a local class (as
+  shown above) — those beat `:root` by specificity regardless of order.
+
+## Render targets & fonts
+
+Canvakit produces HTML; whether that HTML works depends on WHERE it's served —
+this decides your font + asset strategy.
+
+| Target | Fonts | Relative `url(./x)` | External `<link>` / CDN |
+| --- | --- | --- | --- |
+| **Served page** (guild canvas over HTTP, a website) | Google Fonts `<link>` ✅ or local `@font-face url(./fonts/x.woff2)` ✅ | ✅ browser resolves vs the page URL | ✅ |
+| **Self-contained** (artifact, email, `@canvakit/export` pdf/png/html-zip) | must **inline**: `@font-face { src: url(data:font/woff2;base64,…) }` | ❌ no page URL to resolve against | ❌ blocked / dropped |
+
+- A **relative** `url(./fonts/x.woff2)` is resolved by the **browser** against
+  the page URL — it only works when the output is *served*.
+- Gotcha: under a strict CSP a Google-Fonts `<link>` is silently dropped and
+  `document.fonts.check()` still returns `true` (it treats an unknown family as
+  a system font). The only reliable signal is **zero registered `@font-face`
+  faces** — don't trust `check()`.
+
+### designkit font mode
+
+The designkit bridge takes a `fonts` option: `'link' | 'embed' | 'none'`.
+
+- `'link'` (default) — Google Fonts `<link>`, honouring per-face weights. For
+  served pages.
+- `'embed'` — reads each `fonts[]` face (a local `woff2`/`woff`/`ttf`/`otf` via
+  the fs, or a `data:` href) and inlines an `@font-face` with a `data:` URI
+  `src` into the injected `<style>`. Self-contained: no network, CSP-safe,
+  survives PDF / email / artifact export. A read failure warns once and skips
+  the face — never breaks the render.
+- `'none'` — generic families only.
+
+```ts
+designkitExtension({ fonts: "embed" }) // self-contained target
+designkitExtension({ fonts: "link" }) //  served page (default)
+```
+
+The bridge injects its `:root` block (and any `@font-face`) into `<head>` (just
+before `</head>`), never after `</html>` — trailing-after-`</html>` content
+forces quirks mode and can be dropped by non-browser renderers.
+
+## Paths are relative to the template
+
+Import (`imports:`), `kind: file`, and `kind: query` paths resolve **relative to
+the importing template's directory**; a leading `/` is fs-root-relative. A
+template at `sections/a.canvakit.html` imports its sibling as
+`{ template: b.canvakit.html }` — not a full-from-root path — so templates stay
+relocatable. `kind: query` include patterns resolve the same way.
 
 ## Companion standards
 
@@ -576,4 +627,5 @@ descendant `var()` reference) from the closest ancestor that sets it.
 - Package: `@canvakit/core`
 - Spec: `packages/canvakit/core/CANVAKIT.md` (authoritative)
 - Designkit bridge: `@canvakit/designkit`
-- Examples in-repo: `apps/canvakit/web/templates/*.canvakit.html`
+- Examples in-repo: `projects/canvakit/apps/web/templates/*.canvakit.html`
+  (also bundled in the `canvakit` skill plugin under `skills/canvakit/examples/`)
