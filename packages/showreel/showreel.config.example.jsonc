@@ -1,0 +1,78 @@
+// showreel.config.example.jsonc — @canvakit/showreel
+//
+// Drives the naia live app into a pitch showreel. This is JSONC:
+// `canvakit showreel` strips comments before JSON.parse, then hands the
+// object to validateConfig(). Every field with a default may be omitted.
+{
+  "$schema": "@canvakit/showreel/schema.json",
+
+  // The running app under test.
+  "target": {
+    "url": "http://localhost:5173",
+    "viewport": { "width": 1920, "height": 1080, "dpr": 2 },
+    "chromePath": "env:CHROME_PATH",
+    "readyFlag": "body[data-ready=true]"
+  },
+
+  // Design tokens injected into promo scenes (via @canvakit/designkit).
+  "brand": {
+    "preset": "naia",
+    "tokens": { "accent": "#5B8CFF" }
+  },
+
+  // Ordered montage. `scene | capture`, narration anchored by id.
+  "timeline": [
+    {
+      "kind": "scene",
+      "id": "intro",
+      "template": "hero-split",
+      "data": { "title": "Naia", "subtitle": "L'assistante qui cite ses sources" },
+      "duration": 3000,
+      "narration": "Voici Naia."
+    },
+    {
+      "kind": "capture",
+      "id": "demo-refus",
+      "record": { "fps": 30, "maxDuration": 12000 },
+      "steps": [
+        { "action": "navigate", "path": "/chat" },
+        { "action": "type", "selector": "[data-tid=input]", "text": "Puis-je refuser ce locataire ?", "delay": 20 },
+        { "action": "click", "selector": "[data-tid=send]" },
+        { "action": "waitFor", "selector": "[data-tid=answer-done]", "timeout": 15000 }
+      ],
+      "screenshot": { "at": ["answer-done"] },
+      "narration": "Naia refuse, et cite la source réglementaire."
+    },
+    {
+      "kind": "scene",
+      "id": "outro",
+      "template": "cta-card",
+      "data": { "title": "Naia", "cta": "naia.app" },
+      "duration": 4000,
+      "narration": "Essayez Naia dès aujourd'hui."
+    }
+  ],
+
+  // Narration voice (ElevenLabs TTS).
+  "voice": {
+    "provider": "elevenlabs",
+    "voiceId": "REPLACE_WITH_VOICE_ID",
+    "model": "eleven_multilingual_v2"
+  },
+
+  // Background music (ElevenLabs Music API), ducked under narration.
+  "music": {
+    "prompt": "calm corporate, 90bpm, no vocals",
+    "duckDb": -14,
+    "fade": 2000
+  },
+
+  // Artifacts.
+  "output": {
+    "dir": "./out",
+    "video": "showreel.mp4",
+    "deck": "deck.pdf",
+    "res": "1080p",
+    "seed": 42
+  }
+}

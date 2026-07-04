@@ -8,6 +8,7 @@
 import { Command } from "commander"
 import { runInit } from "./commands/init.js"
 import { runRender } from "./commands/render.js"
+import { runShowreel } from "./commands/showreel.js"
 import { runValidate } from "./commands/validate.js"
 
 const program = new Command()
@@ -67,6 +68,16 @@ program
   .description("Scaffold a starter canvakit template in the current directory.")
   .action(async (name?: string) => {
     const code = await runInit(name)
+    process.exit(code)
+  })
+
+program
+  .command("showreel <config>")
+  .description(
+    "Validate a showreel.config.json(c) and print the planned timeline (scaffold: rendering not wired yet)."
+  )
+  .action(async (config: string) => {
+    const code = await runShowreel(config)
     process.exit(code)
   })
 
