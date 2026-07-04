@@ -2,12 +2,16 @@
  * Self-contained smoke test for the scenes stage — no naia, no server.
  *
  * Renders two scenes (`hero-split`, `cta-card`) with headless Chrome and
- * asserts a deterministic timeline (durations declared, not measured) plus
- * two real, non-empty mp4 clips. Skipped (not failed) when no Chrome is
- * resolvable so CI without a browser stays green; it runs for real wherever
- * Chrome is installed.
+ * asserts a deterministic timeline (durations declared, not measured), two
+ * real non-empty mp4 clips, AND that each clip's actual ffprobe playback
+ * duration matches its declared duration — this is the assertion the old
+ * screencast-based capture (`Page.startScreencast` emits only 2-3 paint
+ * frames for a static page) could not pass. Skipped (not failed) when no
+ * Chrome is resolvable so CI without a browser stays green; it runs for
+ * real wherever Chrome is installed.
  */
 
+import { execFileSync } from "node:child_process"
 import { existsSync, statSync } from "node:fs"
 
 import { describe, expect, it } from "vitest"
@@ -15,6 +19,19 @@ import { describe, expect, it } from "vitest"
 import type { Brand, SceneItem } from "../../core/index.js"
 import { findChrome } from "../../browser/index.js"
 import { renderScenes } from "../index.js"
+
+function ffprobeDurationMs(path: string): number {
+  const out = execFileSync("ffprobe", [
+    "-v",
+    "error",
+    "-show_entries",
+    "format=duration",
+    "-of",
+    "default=noprint_wrappers=1:nokey=1",
+    path,
+  ]).toString()
+  return Number.parseFloat(out.trim()) * 1000
+}
 
 const chrome = findChrome()
 
@@ -52,5 +69,17 @@ describe.skipIf(!chrome)("renderScenes (smoke)", () => {
       expect(existsSync(clipPath)).toBe(true)
       expect(statSync(clipPath).size).toBeGreaterThan(0)
     }
+
+    const TOLERANCE_MS = 150
+    const [introClip, outroClip] = result.clipPaths
+    if (!introClip || !outroClip) throw new Error("expected two clip paths")
+
+    const introDurationMs = ffprobeDurationMs(introClip)
+    expect(introDurationMs).toBeGreaterThanOrEqual(800 - TOLERANCE_MS)
+    expect(introDurationMs).toBeLessThanOrEqual(800 + TOLERANCE_MS)
+
+    const outroDurationMs = ffprobeDurationMs(outroClip)
+    expect(outroDurationMs).toBeGreaterThanOrEqual(600 - TOLERANCE_MS)
+    expect(outroDurationMs).toBeLessThanOrEqual(600 + TOLERANCE_MS)
   }, 60000)
 })

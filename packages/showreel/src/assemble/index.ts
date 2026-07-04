@@ -5,8 +5,10 @@
  * clips/screenshots/audio from the earlier stages and produces the final
  * artifacts:
  *
- *   - concat all clips to a single CFR video (rescale to -r fps, -vsync
- *     cfr) so mux is trivial and audio never drifts
+ *   - fit each clip to its measured timeline slot (pad-by-frame-hold or
+ *     trim), then concat all clips to a single CFR video (rescale to -r
+ *     fps, -vsync cfr) so mux is trivial, total duration matches the
+ *     master timeline, and audio never drifts
  *   - place narration via adelay=startMs derived from the measured
  *     timeline, then amix; duck music under narration
  *   - deck PDF via @canvakit/export (headless-Chrome print-to-pdf)
@@ -14,9 +16,9 @@
  * KNOWN LIMITATION (deliberately not solved here): a `CaptureResult` is one
  * continuous recording spanning several capture items (see
  * `browser/index.ts`), so its `screencastPath` is emitted once, the first
- * time any of its items appears in the measured timeline — precise
- * per-item trimming of a shared capture recording is the core
- * orchestrator's job (a later link).
+ * time any of its items appears in the measured timeline, and fit to the
+ * *combined* span of all its items — precise per-item trimming of a shared
+ * capture recording is the core orchestrator's job (a later link).
  */
 
 import { spawn } from "node:child_process"
@@ -124,11 +126,17 @@ async function ffprobeDurationMs(path: string): Promise<number> {
  * 1. resolve the ordered clip list from the measured timeline
  * ------------------------------------------------------------------ */
 
+interface ClipEntry {
+  path: string
+  /** target playback duration, ms — the measured timeline slot this clip must fill */
+  targetMs: number
+}
+
 function buildClipList(
   measured: MeasuredTimeline,
   captures: CaptureResult[],
   scenes: SceneResult[]
-): string[] {
+): ClipEntry[] {
   const sceneClipById = new Map<string, string>()
   for (const scene of scenes) {
     scene.timeline.forEach((item, i) => {
@@ -142,7 +150,7 @@ function buildClipList(
     for (const item of capture.timeline) captureById.set(item.id, capture)
   }
 
-  const clips: string[] = []
+  const clips: ClipEntry[] = []
   const emittedCaptures = new Set<CaptureResult>()
   for (const item of measured) {
     if (item.kind === "scene") {
@@ -152,7 +160,7 @@ function buildClipList(
           `assemble: no scene clip found for measured item "${item.id}"`
         )
       }
-      clips.push(clip)
+      clips.push({ path: clip, targetMs: item.endMs - item.startMs })
       continue
     }
 
@@ -164,7 +172,15 @@ function buildClipList(
     }
     if (emittedCaptures.has(capture)) continue
     emittedCaptures.add(capture)
-    clips.push(capture.screencastPath)
+
+    // a capture's screencast can span several contiguous measured items —
+    // the target is the full span across all of them (first startMs to
+    // last endMs), not just this one item's slot.
+    const captureItemIds = new Set(capture.timeline.map(i => i.id))
+    const span = measured.filter(i => captureItemIds.has(i.id))
+    const firstStartMs = Math.min(...span.map(i => i.startMs))
+    const lastEndMs = Math.max(...span.map(i => i.endMs))
+    clips.push({ path: capture.screencastPath, targetMs: lastEndMs - firstStartMs })
   }
   return clips
 }
@@ -173,18 +189,40 @@ function buildClipList(
  * 2. CFR normalize + concat demuxer
  * ------------------------------------------------------------------ */
 
+/** below this gap (ms) between actual and target duration, skip pad/trim entirely */
+const DURATION_EPSILON_MS = 20
+
 async function normalizeClip(
   inputPath: string,
   outPath: string,
-  res: Resolution
+  res: Resolution,
+  targetMs: number
 ): Promise<void> {
-  await runFf("ffmpeg", [
-    "-y",
-    "-i",
-    inputPath,
+  const actualMs = await ffprobeDurationMs(inputPath)
+  const deltaMs = targetMs - actualMs
+
+  const vf = [
+    `scale=${res.width}:${res.height}:force_original_aspect_ratio=decrease`,
+    `pad=${res.width}:${res.height}:(ow-iw)/2:(oh-ih)/2`,
+    "setsar=1",
+  ]
+  const args: string[] = ["-y", "-i", inputPath]
+
+  if (deltaMs > DURATION_EPSILON_MS) {
+    // actual is shorter than its measured slot — hold the last frame to
+    // fill the gap. A pragmatic floor (stretching real motion by freezing
+    // the last frame); a richer fix (higher screencast frame cadence) is a
+    // follow-up, not in scope here.
+    const padSeconds = deltaMs / 1000
+    vf.push(`tpad=stop_mode=clone:stop_duration=${String(padSeconds)}`)
+  } else if (deltaMs < -DURATION_EPSILON_MS) {
+    // actual is longer than its measured slot — trim to fit.
+    args.push("-t", String(targetMs / 1000))
+  }
+
+  args.push(
     "-vf",
-    `scale=${res.width}:${res.height}:force_original_aspect_ratio=decrease,` +
-      `pad=${res.width}:${res.height}:(ow-iw)/2:(oh-ih)/2,setsar=1`,
+    vf.join(","),
     "-r",
     String(FPS),
     "-vsync",
@@ -192,19 +230,20 @@ async function normalizeClip(
     "-pix_fmt",
     "yuv420p",
     "-an",
-    outPath,
-  ])
+    outPath
+  )
+  await runFf("ffmpeg", args)
 }
 
 async function concatClips(
-  clipPaths: string[],
+  clips: ClipEntry[],
   workDir: string,
   res: Resolution
 ): Promise<string> {
   const normalized: string[] = []
-  for (const [i, clip] of clipPaths.entries()) {
+  for (const [i, clip] of clips.entries()) {
     const outPath = join(workDir, `norm-${String(i)}.mp4`)
-    await normalizeClip(clip, outPath, res)
+    await normalizeClip(clip.path, outPath, res, clip.targetMs)
     normalized.push(outPath)
   }
 
@@ -459,12 +498,12 @@ export async function assemble(input: AssembleInput): Promise<ShowreelArtifacts>
   const workDir = mkdtempSync(join(tmpdir(), "showreel-assemble-"))
   const resolution = resolveResolution(output.res)
 
-  const clipPaths = buildClipList(measured, captures, scenes)
-  if (clipPaths.length === 0) {
+  const clips = buildClipList(measured, captures, scenes)
+  if (clips.length === 0) {
     throw new Error("assemble: measured timeline resolved to zero clips")
   }
 
-  const silentVideoPath = await concatClips(clipPaths, workDir, resolution)
+  const silentVideoPath = await concatClips(clips, workDir, resolution)
   const videoDurationMs = await ffprobeDurationMs(silentVideoPath)
   const audioMixPath = await buildAudioTrack(
     audio,

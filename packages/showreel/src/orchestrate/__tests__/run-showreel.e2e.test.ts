@@ -157,15 +157,16 @@ describe.skipIf(!chrome || !ffmpegAvailable)("runShowreel (e2e)", () => {
             "default=noprint_wrappers=1:nokey=1",
           ])
         ) * 1000
-      // NOTE: not asserted against the master timeline's declared/measured
-      // total (~1400ms). CDP's Page.startScreencast is paint-driven, not
-      // time-driven — a static scene/capture page emits only 2-3 frames
-      // regardless of how long its slot lasts, so the frozen browser/scenes
-      // stages hand assemble clips far shorter than their measured duration.
-      // That's a pre-existing property of those stages (out of scope here);
-      // this just sanity-checks a real, non-trivial muxed video came out.
-      expect(durationMs).toBeGreaterThan(0)
-      expect(durationMs).toBeLessThanOrEqual(6000)
+      // Now asserted close to the master timeline's declared/measured total
+      // (~1400ms: 500ms intro scene + ~400ms measured capture + 500ms
+      // outro scene) — scenes are now exact-duration stills-to-mp4, and
+      // assemble pads/trims every clip to its measured slot, so the
+      // concatenated video length tracks the master timeline instead of
+      // being paint-frame-count-dependent. Measured stable at ~1433-1467ms
+      // across repeated local runs; a wide-ish band absorbs real waitFor
+      // timing variance from the click/waitFor capture step.
+      expect(durationMs).toBeGreaterThanOrEqual(1000)
+      expect(durationMs).toBeLessThanOrEqual(2000)
 
       // ── deck: a genuine PDF (magic-byte check) ──
       expect(existsSync(artifacts.deckPath)).toBe(true)

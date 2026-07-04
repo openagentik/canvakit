@@ -3,9 +3,10 @@
  *
  * Renders promo motion-graphics scenes: each `scene` item's template is
  * rendered to a self-contained HTML/CSS page (brand tokens injected), then
- * recorded through the same headless-Chrome screencast path as captures. A
- * scene lasts its declared `duration` — so its measured slice is
- * deterministic (no waitFor, no measurement).
+ * captured as a single screenshot and encoded to an exact-duration mp4 via
+ * ffmpeg. A scene lasts its declared `duration` — so its measured slice is
+ * deterministic (no waitFor, no measurement, no screencast — the content is
+ * static, so there's nothing to record frame-by-frame).
  *
  * `renderSceneHtml` is a minimal, hand-rolled template set covering the
  * templates used by `showreel.config.example.jsonc` (`hero-split`,
@@ -14,14 +15,15 @@
  * follow-up — this keeps the scenes stage unblocked in the meantime.
  */
 
-import { mkdtempSync } from "node:fs"
+import { spawn } from "node:child_process"
+import { mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import puppeteer from "puppeteer-core"
 
 import type { Brand, MeasuredTimeline, MeasuredTimelineItem, SceneItem } from "../core/index.js"
-import { encodeFramesToMp4, findChrome } from "../browser/index.js"
+import { findChrome } from "../browser/index.js"
 
 export interface SceneResult {
   /** measured timing for the rendered scenes, in master-timeline ms */
@@ -107,29 +109,62 @@ async function captureScenePage(
   item: SceneItem,
   outDir: string
 ): Promise<string> {
-  const client = await page.createCDPSession()
-  const frames: Buffer[] = []
-  client.on("Page.screencastFrame", event => {
-    frames.push(Buffer.from(event.data, "base64"))
-    void client
-      .send("Page.screencastFrameAck", { sessionId: event.sessionId })
-      .catch(() => {
-        /* frame acks racing a stop are safe to drop */
-      })
-  })
-  await client.send("Page.startScreencast", {
-    format: "jpeg",
-    quality: 80,
-    everyNthFrame: 1,
-  })
-
-  await new Promise<void>(resolve => setTimeout(resolve, item.duration))
-
-  await client.send("Page.stopScreencast")
+  const stillPath = join(outDir, `${item.id}-still.png`)
+  const png = await page.screenshot()
+  writeFileSync(stillPath, png)
 
   const clipPath = join(outDir, `${item.id}.mp4`)
-  await encodeFramesToMp4(frames, SCENE_FPS, clipPath)
+  await encodeStillToMp4(stillPath, item.duration, SCENE_FPS, clipPath)
   return clipPath
+}
+
+/**
+ * Encode a single still image into an exact-duration mp4 — a scene is
+ * static content, so there's no screencast to record; the declared
+ * `durationMs` becomes the clip's real playback length directly.
+ */
+function encodeStillToMp4(
+  stillPath: string,
+  durationMs: number,
+  fps: number,
+  outPath: string
+): Promise<void> {
+  return new Promise((resolvePromise, reject) => {
+    const ff = spawn(
+      "ffmpeg",
+      [
+        "-y",
+        "-loop",
+        "1",
+        "-i",
+        stillPath,
+        "-t",
+        String(durationMs / 1000),
+        "-r",
+        String(fps),
+        "-pix_fmt",
+        "yuv420p",
+        // even dimensions — a screenshot PNG's size may be odd, and
+        // yuv420p requires width/height divisible by 2
+        "-vf",
+        "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+        outPath,
+      ],
+      { stdio: ["ignore", "ignore", "pipe"] }
+    )
+    let stderr = ""
+    ff.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString()
+    })
+    ff.on("error", reject)
+    ff.on("close", code => {
+      if (code === 0) resolvePromise()
+      else
+        reject(
+          new Error(`encodeStillToMp4: ffmpeg exited ${String(code)}: ${stderr.slice(-500)}`)
+        )
+    })
+  })
 }
 
 /* -------------------------------------------------------------------- *

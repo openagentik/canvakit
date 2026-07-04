@@ -4,6 +4,12 @@
  * music bed, screenshot) synthetically via ffmpeg, then asserts the final
  * mux has both a video and an audio stream with a real duration, and the
  * deck export produced a genuine PDF (magic-byte check).
+ *
+ * The `demo` capture clip is deliberately generated SHORTER (2000ms) than
+ * its measured slot (3000ms, `endMs - startMs`) — this exercises the
+ * pad-to-slot fix in `normalizeClip`: without it, the final assembled
+ * video would come out ~1000ms short of the master timeline total and
+ * this test's duration assertion would fail.
  */
 
 import { execFileSync } from "node:child_process"
@@ -117,7 +123,9 @@ describe.skipIf(!ffmpegAvailable)("assemble (smoke)", () => {
     const outDir = mkdtempSync(join(tmpdir(), "showreel-assemble-out-"))
 
     const sceneClip = generateColorClip(fixturesDir, "intro.mp4", "blue", 3000)
-    const captureClip = generateColorClip(fixturesDir, "demo.mp4", "red", 3000)
+    // deliberately shorter than its 3000ms measured slot (3000ms–6000ms) —
+    // exercises the pad-to-slot fix (frame-hold) in normalizeClip.
+    const captureClip = generateColorClip(fixturesDir, "demo.mp4", "red", 2000)
     const narrationIntro = generateToneMp3(fixturesDir, "narr-intro.mp3", 500)
     const narrationDemo = generateToneMp3(fixturesDir, "narr-demo.mp3", 500)
     const musicPath = generateSilentMp3(fixturesDir, "music.mp3", 6000)
@@ -185,9 +193,12 @@ describe.skipIf(!ffmpegAvailable)("assemble (smoke)", () => {
           "default=noprint_wrappers=1:nokey=1",
         ])
       ) * 1000
-    expect(durationMs).toBeGreaterThan(0)
-    expect(durationMs).toBeGreaterThanOrEqual(6000 - 500)
-    expect(durationMs).toBeLessThanOrEqual(6000 + 500)
+    // master timeline total (measured's max endMs) is 6000ms — the demo
+    // clip's real duration (2000ms) is 1000ms short of its slot, so this
+    // only holds if normalizeClip actually pads it to fill the slot.
+    const TOLERANCE_MS = 300
+    expect(durationMs).toBeGreaterThanOrEqual(6000 - TOLERANCE_MS)
+    expect(durationMs).toBeLessThanOrEqual(6000 + TOLERANCE_MS)
 
     // ── deck: a real file; a genuine PDF when Chrome is resolvable ─────
     expect(existsSync(artifacts.deckPath)).toBe(true)
