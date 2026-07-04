@@ -1,18 +1,23 @@
 /**
  * `canvakit showreel <config>` — validate a showreel.config.json(c) and
- * print the *planned* timeline.
+ * print the *planned* timeline; with `--render`, run the full pipeline.
  *
- * Scaffold phase: no rendering. This parses the config (JSONC comments
- * stripped), runs it through @canvakit/showreel's `validateConfig`, and
- * lists the ordered timeline so you can eyeball the montage + narration
- * anchoring before the pipeline is branched in. Exits non-zero on any
- * validation error so it plugs into CI.
+ * This parses the config (JSONC comments stripped), runs it through
+ * @canvakit/showreel's `validateConfig`, and lists the ordered timeline so
+ * you can eyeball the montage + narration anchoring. `--render` (default
+ * off — full pipeline needs Chrome/ffmpeg/ElevenLabs) additionally runs
+ * `renderShowreel` and prints the produced artifact paths. Exits non-zero
+ * on any validation or render error so it plugs into CI.
  */
 
 import { promises as fs } from "node:fs"
 import * as path from "node:path"
 import chalk from "chalk"
-import { validateConfig, ShowreelConfigError } from "@canvakit/showreel"
+import {
+  validateConfig,
+  ShowreelConfigError,
+  runShowreel as renderShowreel,
+} from "@canvakit/showreel"
 
 /**
  * Strip // line and /* *\/ block comments from JSONC, leaving strings
@@ -70,7 +75,10 @@ function stripJsonComments(raw: string): string {
   return out
 }
 
-export async function runShowreel(configPath: string): Promise<number> {
+export async function runShowreel(
+  configPath: string,
+  opts: { render?: boolean } = {}
+): Promise<number> {
   const abs = path.resolve(process.cwd(), configPath)
 
   let raw: string
@@ -149,9 +157,22 @@ export async function runShowreel(configPath: string): Promise<number> {
       `\nok — config valid, ${config.timeline.length} timeline item(s) planned`
     )
   )
-  console.log(
-    chalk.yellow("note"),
-    "scaffold: rendering not wired yet (browser/scenes/audio/assemble are stubs)"
-  )
-  return 0
+
+  if (!opts.render) {
+    console.log(chalk.yellow("note"), "pass --render to run the full pipeline")
+    return 0
+  }
+
+  try {
+    const artifacts = await renderShowreel(config)
+    console.log(chalk.bold("\nvideoPath:"), artifacts.videoPath)
+    console.log(chalk.bold("deckPath:"), artifacts.deckPath)
+    return 0
+  } catch (err) {
+    console.error(
+      chalk.red("canvakit showreel: render failed:"),
+      err instanceof Error ? err.message : err
+    )
+    return 1
+  }
 }

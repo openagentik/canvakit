@@ -1,16 +1,19 @@
 /**
  * @canvakit/showreel — public barrel.
  *
- * Scaffold: the core contract (schema + MeasuredTimeline + validateConfig)
- * is frozen; the pipeline stages (browser/scenes/audio/assemble) are typed
- * stubs whose bodies throw until the real pipeline is branched in.
+ * The core contract (schema + MeasuredTimeline + validateConfig) is frozen;
+ * browser/scenes/audio/assemble are the pipeline stages; orchestrate wires
+ * them end-to-end behind `runShowreel`.
  */
 
 // Core contract — the frozen piece.
 export * from "./core/index.js"
 
-// Pipeline stages (stubs).
+// Pipeline stages.
 export * from "./browser/index.js"
 export * from "./scenes/index.js"
 export * from "./audio/index.js"
 export * from "./assemble/index.js"
+
+// Core orchestrator — wires the stages end-to-end from a ShowreelConfig.
+export * from "./orchestrate/index.js"

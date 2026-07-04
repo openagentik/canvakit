@@ -74,10 +74,15 @@ program
 program
   .command("showreel <config>")
   .description(
-    "Validate a showreel.config.json(c) and print the planned timeline (scaffold: rendering not wired yet)."
+    "Validate a showreel.config.json(c) and print the planned timeline; with --render, run the full pipeline."
   )
-  .action(async (config: string) => {
-    const code = await runShowreel(config)
+  .option(
+    "--render",
+    "run the full pipeline (Chrome capture/scenes, ElevenLabs audio, ffmpeg assembly) instead of just validating",
+    false
+  )
+  .action(async (config: string, opts: { render: boolean }) => {
+    const code = await runShowreel(config, { render: opts.render })
     process.exit(code)
   })
 
