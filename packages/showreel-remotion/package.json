@@ -60,7 +60,7 @@
     "@remotion/renderer": "^4.0.459",
     "@types/node": "^25.6.2",
     "@types/react": "19.2.14",
-    "@types/react-dom": "19.2.6",
+    "@types/react-dom": "19.2.3",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",
     "vitest": "^3.2.4"
