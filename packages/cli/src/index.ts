@@ -5,10 +5,11 @@
  * Phase 2: add, list, login, publish.
  */
 
-import { Command } from "commander"
+import { Command, Option } from "commander"
 import { runInit } from "./commands/init.js"
 import { runRender } from "./commands/render.js"
 import { runShowreel } from "./commands/showreel.js"
+import type { ShowreelRenderer } from "./commands/showreel.js"
 import { runValidate } from "./commands/validate.js"
 
 const program = new Command()
@@ -81,8 +82,16 @@ program
     "run the full pipeline (Chrome capture/scenes, ElevenLabs audio, ffmpeg assembly) instead of just validating",
     false
   )
-  .action(async (config: string, opts: { render: boolean }) => {
-    const code = await runShowreel(config, { render: opts.render })
+  .addOption(
+    new Option(
+      "--renderer <kind>",
+      "scene VisualRenderer for --render: html-still (cheap, baked templates) or agentic (a real agentproto agent authors/screenshots/critiques/iterates each scene)"
+    )
+      .choices(["html-still", "agentic"])
+      .default("html-still")
+  )
+  .action(async (config: string, opts: { render: boolean; renderer: ShowreelRenderer }) => {
+    const code = await runShowreel(config, { render: opts.render, renderer: opts.renderer })
     process.exit(code)
   })
 

@@ -1,0 +1,45 @@
+{
+  "target": {
+    "url": "http://localhost:5173",
+    "viewport": { "width": 1920, "height": 1080, "dpr": 2 },
+    "chromePath": "env:CHROME_PATH",
+    "readyFlag": "body[data-ready=true]"
+  },
+  "brand": {
+    "preset": "naia",
+    "tokens": { "accent": "#5B8CFF" }
+  },
+  "timeline": [
+    {
+      "kind": "scene",
+      "id": "intro",
+      "template": "hero-split",
+      "data": { "title": "Naia", "subtitle": "The relational AI companion" },
+      "duration": 3000
+    },
+    {
+      "kind": "scene",
+      "id": "outro",
+      "template": "cta-card",
+      "data": { "title": "Naia", "cta": "naia.app" },
+      "duration": 3000
+    }
+  ],
+  "voice": {
+    "provider": "elevenlabs",
+    "voiceId": "21m00Tcm4TlvDq8ikWAM",
+    "model": "eleven_multilingual_v2"
+  },
+  "music": {
+    "prompt": "soft ambient synth pad, hopeful and warm, no drums",
+    "duckDb": -14,
+    "fade": 2000
+  },
+  "output": {
+    "dir": "./out",
+    "video": "showreel.mp4",
+    "deck": "deck.pdf",
+    "res": "1080p",
+    "seed": 42
+  }
+}

@@ -16,6 +16,8 @@
     "dev": "tsx src/index.ts",
     "start": "node dist/index.js",
     "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "prepublishOnly": "pnpm build"
   },
   "engines": {
@@ -42,6 +44,7 @@
   "dependencies": {
     "@canvakit/core": "workspace:*",
     "@canvakit/showreel": "workspace:*",
+    "@canvakit/showreel-agentic": "workspace:*",
     "chalk": "^5.6.2",
     "commander": "^14.0.3"
   },
@@ -50,7 +53,8 @@
     "@types/node": "^25.6.2",
     "tsup": "^8.5.1",
     "tsx": "^4.21.0",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
   },
   "publishConfig": {
     "access": "public"

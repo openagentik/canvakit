@@ -1,0 +1,16 @@
+import { createTsupConfig } from "@agstudio/tooling/tsup/base"
+
+export default createTsupConfig({
+  banner: `/**
+ * @canvakit/showreel-agentic v0.1.0
+ * Agentic VisualRenderer bridge for @canvakit/showreel.
+ */`,
+  entry: {
+    index: "src/index.ts",
+  },
+  format: ["esm"],
+  splitting: false,
+  dts: true,
+  external: ["@canvakit/showreel", "zod"],
+  noExternal: [],
+})

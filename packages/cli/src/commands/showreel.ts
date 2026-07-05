@@ -16,8 +16,17 @@ import chalk from "chalk"
 import {
   validateConfig,
   ShowreelConfigError,
-  runShowreel as renderShowreel,
+  runShowreel as renderShowreelDefault,
+  runShowreelWith,
+  runCapture,
+  synthesizeAudio,
+  assemble,
+  renderScenesWith,
 } from "@canvakit/showreel"
+import { agenticVisualRenderer } from "@canvakit/showreel-agentic"
+
+/** `--renderer` choices for the `showreel` command's `--render` pipeline. */
+export type ShowreelRenderer = "html-still" | "agentic"
 
 /**
  * Strip // line and /* *\/ block comments from JSONC, leaving strings
@@ -77,7 +86,7 @@ function stripJsonComments(raw: string): string {
 
 export async function runShowreel(
   configPath: string,
-  opts: { render?: boolean } = {}
+  opts: { render?: boolean; renderer?: ShowreelRenderer } = {}
 ): Promise<number> {
   const abs = path.resolve(process.cwd(), configPath)
 
@@ -164,7 +173,19 @@ export async function runShowreel(
   }
 
   try {
-    const artifacts = await renderShowreel(config)
+    const artifacts =
+      opts.renderer === "agentic"
+        ? await runShowreelWith(
+            {
+              runCapture,
+              synthesizeAudio,
+              assemble,
+              renderScenes: (items, brand, startOffsetMs) =>
+                renderScenesWith(agenticVisualRenderer({ maxRounds: 2 }), items, brand, startOffsetMs),
+            },
+            config
+          )
+        : await renderShowreelDefault(config)
     console.log(chalk.bold("\nvideoPath:"), artifacts.videoPath)
     console.log(chalk.bold("deckPath:"), artifacts.deckPath)
     return 0

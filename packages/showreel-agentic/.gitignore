@@ -1,0 +1,6 @@
+# Rendered showreel outputs — regenerable via
+# `canvakit showreel <config> --render --renderer agentic`.
+# The authored scene HTML + configs are kept as reviewable artifacts.
+examples/**/*.mp4
+examples/**/*.pdf
+examples/**/*.png
