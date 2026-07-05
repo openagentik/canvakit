@@ -1,0 +1,64 @@
+{
+  "name": "@canvakit/agent",
+  "version": "0.1.0",
+  "description": "Agentic refine engine for canvakit — a generic plugin registry (declarative document plugins + code plugins) with a render->screenshot->critique->edit loop behind an injectable critic. The engine knows nothing about any specific output type.",
+  "keywords": [
+    "canvakit",
+    "agent",
+    "refine",
+    "plugin",
+    "registry",
+    "critic"
+  ],
+  "homepage": "https://canvakit.sh",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/canvakit/canvakit",
+    "directory": "packages/canvakit-agent"
+  },
+  "bugs": {
+    "url": "https://github.com/canvakit/canvakit/issues"
+  },
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.mjs",
+  "module": "dist/index.mjs",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "default": "./dist/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "dev": "tsup --watch",
+    "build": "tsup",
+    "clean": "rm -rf dist",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepublishOnly": "pnpm build"
+  },
+  "dependencies": {
+    "@canvakit/core": "workspace:*",
+    "@canvakit/export": "workspace:*",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@agstudio/tooling": "workspace:*",
+    "@types/node": "^25.6.2",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}

@@ -1,0 +1,185 @@
+/**
+ * The `cv` output-type plugin — a DECLARATIVE canvakit plugin.
+ *
+ * "Declarative" (see `@canvakit/agent`'s plugin tiers): `render` is just
+ * `exportCanvas` over a Mustache template + a data source, no bespoke pipeline.
+ * The plugin OWNS its I/O (the `CvInput` shape below) and its quality rubric,
+ * and taps the shared engine for `generate` / `refine`. It renders a résumé to
+ * a single-page A4 PDF — the same output the CLI produces for
+ * `templates/cv/cv-onepage.canvakit.html`, but as a registrable plugin type.
+ *
+ * The refine boundary is the important part: `apply` may only touch
+ * PRESENTATION (designkit ref, font mode, the photo, presentational `--var`s).
+ * It can never rewrite the CV's data content — a person's job history is fixed
+ * input, not something an agent gets to invent while "improving" the layout.
+ */
+
+import { basename, extname, resolve as resolvePath } from "node:path"
+import { z } from "zod"
+import type {
+  Artifact,
+  CanvakitPlugin,
+  Edit,
+  PluginContext,
+  RefineCapability,
+} from "@canvakit/agent"
+import {
+  exportCanvas,
+  type ExportCanvasInput,
+  type ExportOptions,
+} from "@canvakit/export"
+import { designkitExtension, type FontMode } from "@canvakit/designkit"
+import { readText } from "@canvakit/core"
+import { createNodeFs } from "./node-fs.js"
+
+/** The `cv` plugin's own input contract. Template + data + presentation. */
+export const cvInputSchema = z.object({
+  /** Path to the canvakit résumé template, relative to `ctx.cwd` (or absolute). */
+  templatePath: z.string().min(1),
+  /** Override the template's first `file` source path — swap data set / language. */
+  dataPath: z.string().min(1).optional(),
+  /** Designkit ref override (e.g. `dk:atelier`, or a local `DESIGN.md`). Honours the template's `design:` frontmatter when omitted. */
+  design: z.string().min(1).optional(),
+  /** Designkit font emission. Default `embed` (self-contained PDF). */
+  fonts: z.enum(["link", "embed", "none"]).optional(),
+  /** Photo variable (data-URI or URL). Empty / omitted ⇒ no-photo variant. */
+  photo: z.string().optional(),
+  /** Extra presentational `--var` overrides (e.g. a density flag). */
+  variables: z.record(z.string(), z.unknown()).optional(),
+})
+
+export type CvInput = z.infer<typeof cvInputSchema>
+
+/** Build the `exportCanvas` input shared by `render` and `preview`. */
+async function buildExportInput(
+  input: CvInput,
+  ctx: PluginContext
+): Promise<ExportCanvasInput> {
+  const cwd = ctx.cwd ?? process.cwd()
+  const absTemplate = resolvePath(cwd, input.templatePath)
+  const filesystem = createNodeFs(cwd)
+
+  let template = await readText(filesystem, input.templatePath)
+
+  // `--data`-equivalent: rewrite the first file source's `path:` in frontmatter.
+  if (input.dataPath) {
+    const pathRe = /(\n[ \t]*path:[ \t]*)(["']?)[^"'\n]+\2/
+    if (pathRe.test(template)) {
+      template = template.replace(pathRe, `$1"${input.dataPath}"`)
+    }
+  }
+
+  const variables: Record<string, unknown> = { ...(input.variables ?? {}) }
+  if (input.photo !== undefined) variables.photo = input.photo
+
+  // Designkit bridge: inject the resolved token `:root` (colours, background,
+  // borders, fonts) so the template reskins wholesale; embed fonts by default.
+  const extensions = [
+    designkitExtension({
+      fonts: (input.fonts ?? "embed") as FontMode,
+      ...(input.design ? { overrideDesign: input.design } : {}),
+    }),
+  ]
+
+  return {
+    template,
+    templatePath: input.templatePath,
+    filesystem,
+    variables,
+    extensions,
+  }
+}
+
+// Single-pass A4 (the `--plain` path): skip the document cover/TOC assembly,
+// keep the page geometry from frontmatter. A résumé is pure content.
+const PLAIN: Pick<ExportOptions, "medium"> = { medium: "web" }
+
+function outputFilename(templatePath: string): string {
+  const base = basename(templatePath, extname(templatePath))
+  return `${base.replace(/\.canvakit$/, "")}.pdf`
+}
+
+const refine: RefineCapability<CvInput> = {
+  rubric: [
+    {
+      id: "one-page",
+      criterion:
+        "Fits on exactly one A4 page — no overflow to a second page, and no large empty tail on the single page.",
+      weight: 3,
+    },
+    {
+      id: "fills-page",
+      criterion:
+        "Content fills the page: the sidebar and the main column both reach close to the bottom margin without a big blank gap.",
+      weight: 2,
+    },
+    {
+      id: "legible",
+      criterion:
+        "Body text stays readable (roughly ≥ 7.8pt); nothing is clipped, truncated, or overlapping.",
+      weight: 2,
+    },
+    {
+      id: "theme-consistent",
+      criterion:
+        "Every colour, the background, borders and fonts come from the active designkit — no off-theme hardcoded colour leaking through.",
+      weight: 1,
+    },
+  ],
+  editableScope: {
+    fields: ["design", "fonts", "photo", "variables"],
+    notes:
+      "Presentation only — the designkit ref, font mode, the photo, and presentational --var overrides (e.g. a density flag). NEVER the CV's data content (dataPath / the résumé prose): a person's history is fixed input, not something to invent while tuning layout.",
+  },
+  apply(input: CvInput, edit: Edit): CvInput {
+    switch (edit.path) {
+      case "design":
+        return { ...input, design: z.string().min(1).parse(edit.value) }
+      case "fonts":
+        return { ...input, fonts: z.enum(["link", "embed", "none"]).parse(edit.value) }
+      case "photo":
+        return { ...input, photo: z.string().parse(edit.value) }
+      default: {
+        if (edit.path.startsWith("variables.")) {
+          const key = edit.path.slice("variables.".length)
+          if (key.length === 0) {
+            throw new Error(`[plugin-cv] edit path "${edit.path}" has an empty variable key`)
+          }
+          return {
+            ...input,
+            variables: { ...(input.variables ?? {}), [key]: edit.value },
+          }
+        }
+        throw new Error(
+          `[plugin-cv] edit path "${edit.path}" is outside editableScope {design, fonts, photo, variables.*}`
+        )
+      }
+    }
+  },
+}
+
+/** The `cv` plugin instance. Register it into a registry via {@link register}. */
+export const cvPlugin: CanvakitPlugin<CvInput> = {
+  type: "cv",
+  input: cvInputSchema,
+  output: "pdf",
+  async render(input: CvInput, ctx: PluginContext): Promise<Artifact> {
+    const res = await exportCanvas(await buildExportInput(input, ctx), {
+      ...PLAIN,
+      format: "pdf",
+    })
+    return {
+      bytes: Buffer.from(res.bytes),
+      format: "pdf",
+      filename: outputFilename(input.templatePath),
+    }
+  },
+  async preview(input: CvInput, ctx: PluginContext): Promise<Buffer> {
+    const res = await exportCanvas(await buildExportInput(input, ctx), {
+      ...PLAIN,
+      format: "png",
+    })
+    return Buffer.from(res.bytes)
+  },
+  refine,
+}
