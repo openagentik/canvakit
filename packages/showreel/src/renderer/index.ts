@@ -46,11 +46,19 @@ export interface ResolveVisualRendererOptions {
   renderer?: VisualRenderer
 }
 
-/** Pick the renderer for scene clips — injection > the shipped HTML/still default. */
+/**
+ * Pick the renderer for scene clips — injection > the shipped HTML/still
+ * default. Returns a FRESH `htmlStillVisualRenderer` instance per call
+ * (rather than a shared singleton): `renderScenes()` calls this once per
+ * invocation, and the orchestrator may run several such invocations
+ * CONCURRENTLY (independent scenes) — each needs its own private
+ * browser/dispose lifecycle so one call's teardown can never race another's
+ * in-flight render.
+ */
 export function resolveVisualRenderer(
   opts: ResolveVisualRendererOptions = {}
 ): VisualRenderer {
-  return opts.renderer ?? htmlStillVisualRenderer
+  return opts.renderer ?? createHtmlStillVisualRenderer()
 }
 
 const DEFAULT_ACCENT = "#5B8CFF"
@@ -63,10 +71,11 @@ const SCENE_FPS = 30
  * screencast — the content is static, so there's nothing to record
  * frame-by-frame).
  */
-export const htmlStillVisualRenderer: VisualRenderer = (() => {
-  // One browser shared across renderScene calls (launched lazily, torn down
-  // by dispose()) — a per-scene launch multiplies Chrome cold-start by the
-  // scene count for nothing, since scenes render sequentially anyway.
+function createHtmlStillVisualRenderer(): VisualRenderer {
+  // One browser shared across renderScene calls made on THIS instance
+  // (launched lazily, torn down by dispose()) — a per-scene launch
+  // multiplies Chrome cold-start by the scene count for nothing when a
+  // single instance renders several scenes back to back.
   let browserPromise: Promise<
     Awaited<ReturnType<typeof puppeteer.launch>>
   > | null = null
@@ -110,7 +119,16 @@ export const htmlStillVisualRenderer: VisualRenderer = (() => {
       }
     },
   }
-})()
+}
+
+/**
+ * The shipped default instance, for direct import/reuse across several
+ * `renderScene` calls made explicitly by a caller (e.g. via
+ * `resolveVisualRenderer({ renderer: htmlStillVisualRenderer })`).
+ * `resolveVisualRenderer()`'s own internal default does NOT reuse this
+ * singleton — see the concurrency note above.
+ */
+export const htmlStillVisualRenderer: VisualRenderer = createHtmlStillVisualRenderer()
 
 async function recordScene(
   browser: Awaited<ReturnType<typeof puppeteer.launch>>,

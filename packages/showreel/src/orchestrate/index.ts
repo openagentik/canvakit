@@ -18,15 +18,18 @@ import { runCapture } from "../browser/index.js"
 import { synthesizeAudio } from "../audio/index.js"
 import type { SceneResult } from "../scenes/index.js"
 import { renderScenes } from "../scenes/index.js"
-import type { ShowreelConfig } from "../core/index.js"
+import type { Brand, SceneItem, ShowreelConfig } from "../core/index.js"
 import { validateConfig } from "../core/index.js"
 import { buildMasterTimeline } from "./timeline.js"
-import type { MeasureCaptureSegment } from "./timeline.js"
+import type { BuiltTimeline, MeasureCaptureSegment } from "./timeline.js"
 
 export type { Segment } from "./segment.js"
 export { segmentTimeline } from "./segment.js"
 export type { BuiltTimeline, CaptureSegmentPlacement, MeasureCaptureSegment } from "./timeline.js"
 export { buildMasterTimeline } from "./timeline.js"
+
+/** Scene clips are the expensive, independent stage — this many render at once. */
+const DEFAULT_SCENE_CONCURRENCY = 3
 
 /** Injectable stage backends — real ones in `runShowreel`, fakes in tests. */
 export interface ShowreelDeps {
@@ -34,14 +37,70 @@ export interface ShowreelDeps {
   renderScenes: typeof renderScenes
   synthesizeAudio: typeof synthesizeAudio
   assemble: typeof assemble
+  /**
+   * Max scene renders in flight at once. Scene slots are declared upfront
+   * (durations aren't measured), so independent scenes can render
+   * concurrently instead of one-at-a-time. Default 3.
+   */
+  sceneConcurrency?: number
+}
+
+/**
+ * Run up to `concurrency` `worker` calls at once, preserving `items` order
+ * both in the returned array and in the order `worker` is first invoked for
+ * each item (each pool "lane" claims the next index in order, so with
+ * `concurrency >= items.length` every worker starts synchronously in
+ * declaration order — no p-limit dependency needed for this).
+ */
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  const results: R[] = new Array(items.length)
+  let next = 0
+
+  async function lane(): Promise<void> {
+    for (;;) {
+      const index = next
+      next += 1
+      if (index >= items.length) return
+      const item = items[index] as T
+      results[index] = await worker(item, index)
+    }
+  }
+
+  const laneCount = Math.max(1, Math.min(concurrency, items.length))
+  await Promise.all(Array.from({ length: laneCount }, () => lane()))
+  return results
+}
+
+/** Render one scene at its measured master-timeline slot. */
+async function renderSceneAt(
+  deps: ShowreelDeps,
+  built: BuiltTimeline,
+  brand: Brand,
+  item: SceneItem
+): Promise<SceneResult> {
+  const slot = built.sceneSlots.get(item.id)
+  if (!slot) {
+    throw new Error(
+      `runShowreel: no measured slot found for scene "${item.id}" — ` +
+        "buildMasterTimeline should have placed every declared scene."
+    )
+  }
+  return deps.renderScenes([item], brand, slot.startMs)
 }
 
 /**
  * Run the full showreel pipeline against injected stage `deps`. Builds the
  * master timeline via a sequential left→right walk (captures are measured,
  * one `runCapture` per contiguous run, never parallelized — they share one
- * live target-app session), renders each scene at its measured slot,
- * synthesizes audio anchored to the master timeline, then assembles.
+ * live target-app session), renders scenes at their measured slots
+ * CONCURRENTLY (up to `deps.sceneConcurrency`, default 3 — scene durations
+ * are declared, not measured, so every scene's slot is already known before
+ * any of them render), synthesizes audio anchored to the master timeline,
+ * then assembles.
  */
 export async function runShowreelWith(
   deps: ShowreelDeps,
@@ -58,19 +117,13 @@ export async function runShowreelWith(
 
   const built = await buildMasterTimeline(cfg.timeline, measure)
 
-  const scenes: SceneResult[] = []
-  for (const item of cfg.timeline) {
-    if (item.kind !== "scene") continue
-    const slot = built.sceneSlots.get(item.id)
-    if (!slot) {
-      throw new Error(
-        `runShowreel: no measured slot found for scene "${item.id}" — ` +
-          "buildMasterTimeline should have placed every declared scene."
-      )
-    }
-    const result = await deps.renderScenes([item], cfg.brand, slot.startMs)
-    scenes.push(result)
-  }
+  const sceneItems = cfg.timeline.filter(
+    (item): item is SceneItem => item.kind === "scene"
+  )
+  const sceneConcurrency = deps.sceneConcurrency ?? DEFAULT_SCENE_CONCURRENCY
+  const scenes = await mapWithConcurrency(sceneItems, sceneConcurrency, item =>
+    renderSceneAt(deps, built, cfg.brand, item)
+  )
 
   const audio = await deps.synthesizeAudio(
     cfg.timeline,
@@ -91,6 +144,12 @@ export async function runShowreelWith(
 }
 
 /** Run the full showreel pipeline for real — Chrome capture/scenes, ElevenLabs audio, ffmpeg assembly. */
-export function runShowreel(config: ShowreelConfig): Promise<ShowreelArtifacts> {
-  return runShowreelWith({ runCapture, renderScenes, synthesizeAudio, assemble }, config)
+export function runShowreel(
+  config: ShowreelConfig,
+  opts: { sceneConcurrency?: number } = {}
+): Promise<ShowreelArtifacts> {
+  return runShowreelWith(
+    { runCapture, renderScenes, synthesizeAudio, assemble, sceneConcurrency: opts.sceneConcurrency },
+    config
+  )
 }

@@ -10,9 +10,12 @@
  * on any validation or render error so it plugs into CI.
  */
 
+import { spawnSync } from "node:child_process"
 import { promises as fs } from "node:fs"
 import * as path from "node:path"
+import { performance } from "node:perf_hooks"
 import chalk from "chalk"
+import type { AssembleInput } from "@canvakit/showreel"
 import {
   validateConfig,
   ShowreelConfigError,
@@ -173,19 +176,43 @@ export async function runShowreel(
   }
 
   try {
-    const artifacts =
-      opts.renderer === "agentic"
-        ? await runShowreelWith(
-            {
-              runCapture,
-              synthesizeAudio,
-              assemble,
-              renderScenes: (items, brand, startOffsetMs) =>
-                renderScenesWith(agenticVisualRenderer({ maxRounds: 2 }), items, brand, startOffsetMs),
-            },
-            config
-          )
-        : await renderShowreelDefault(config)
+    if (opts.renderer === "agentic") {
+      const sceneTimings: SceneTiming[] = []
+      let capturedInput: AssembleInput | null = null
+
+      const artifacts = await runShowreelWith(
+        {
+          runCapture,
+          synthesizeAudio,
+          assemble: async input => {
+            capturedInput = input
+            return assemble(input)
+          },
+          renderScenes: async (items, brand, startOffsetMs) => {
+            const item = items[0]
+            const startedAtMs = performance.now()
+            const result = await renderScenesWith(
+              agenticVisualRenderer({ maxRounds: 2 }),
+              items,
+              brand,
+              startOffsetMs
+            )
+            if (item) {
+              sceneTimings.push({ id: item.id, startedAtMs, endedAtMs: performance.now() })
+            }
+            return result
+          },
+        },
+        config
+      )
+      console.log(chalk.bold("\nvideoPath:"), artifacts.videoPath)
+      console.log(chalk.bold("deckPath:"), artifacts.deckPath)
+      reportSceneConcurrency(sceneTimings)
+      if (capturedInput) reportSyncAndCapture(capturedInput, artifacts.videoPath)
+      return 0
+    }
+
+    const artifacts = await renderShowreelDefault(config)
     console.log(chalk.bold("\nvideoPath:"), artifacts.videoPath)
     console.log(chalk.bold("deckPath:"), artifacts.deckPath)
     return 0
@@ -196,4 +223,119 @@ export async function runShowreel(
     )
     return 1
   }
+}
+
+/** One scene's `renderScenes` wall-clock window — proves fan-out overlap. */
+interface SceneTiming {
+  id: string
+  startedAtMs: number
+  endedAtMs: number
+}
+
+/** Print each scene's render window; overlapping windows prove concurrency. */
+function reportSceneConcurrency(timings: SceneTiming[]): void {
+  if (timings.length < 2) return
+  console.log(chalk.bold("\nscene render timing (wall-clock, proves fan-out):"))
+  for (const t of timings) {
+    console.log(
+      `  ${t.id}: +${t.startedAtMs.toFixed(0)}ms → +${t.endedAtMs.toFixed(0)}ms` +
+        ` (${(t.endedAtMs - t.startedAtMs).toFixed(0)}ms)`
+    )
+  }
+  for (let i = 0; i < timings.length; i++) {
+    for (let j = i + 1; j < timings.length; j++) {
+      const a = timings[i]
+      const b = timings[j]
+      if (!a || !b) continue
+      const overlapMs = Math.min(a.endedAtMs, b.endedAtMs) - Math.max(a.startedAtMs, b.startedAtMs)
+      console.log(
+        `  overlap(${a.id}, ${b.id}): ${overlapMs.toFixed(0)}ms` +
+          (overlapMs > 0 ? " — ran concurrently" : " — ran back-to-back")
+      )
+    }
+  }
+}
+
+/** ffprobe a media file's container duration, in ms. */
+function ffprobeDurationMs(path: string): number {
+  const out = spawnSync("ffprobe", [
+    "-v",
+    "error",
+    "-show_entries",
+    "format=duration",
+    "-of",
+    "default=noprint_wrappers=1:nokey=1",
+    path,
+  ], { encoding: "utf8" })
+  return Math.round(Number.parseFloat(out.stdout.trim()) * 1000)
+}
+
+/** ffmpeg `volumedetect` over a short window — mean/max dB, to tell speech from silence. */
+function probeVolumeDb(videoPath: string, startMs: number, windowMs: number): { meanDb: number; maxDb: number } {
+  const out = spawnSync(
+    "ffmpeg",
+    [
+      "-ss",
+      (startMs / 1000).toFixed(3),
+      "-t",
+      (windowMs / 1000).toFixed(3),
+      "-i",
+      videoPath,
+      "-af",
+      "volumedetect",
+      "-f",
+      "null",
+      "-",
+    ],
+    { encoding: "utf8" }
+  )
+  const mean = /mean_volume:\s*(-?\d+(?:\.\d+)?) dB/.exec(out.stderr)
+  const max = /max_volume:\s*(-?\d+(?:\.\d+)?) dB/.exec(out.stderr)
+  return {
+    meanDb: mean ? Number.parseFloat(mean[1] ?? "-Infinity") : Number.NEGATIVE_INFINITY,
+    maxDb: max ? Number.parseFloat(max[1] ?? "-Infinity") : Number.NEGATIVE_INFINITY,
+  }
+}
+
+/**
+ * Verify A/V sync and the capture slot from the exact `AssembleInput` the
+ * pipeline built, plus a non-silence probe of the final muxed video at each
+ * narration's measured startMs — proof that narration actually lands where
+ * its scene plays, not just that the two numbers match on paper.
+ */
+function reportSyncAndCapture(input: AssembleInput, videoPath: string): void {
+  const measuredById = new Map(input.measured.map(item => [item.id, item]))
+
+  if (input.audio.narration.length > 0) {
+    console.log(chalk.bold("\nsync table (measuredStartMs vs narrationPlacedAtMs):"))
+    for (const clip of input.audio.narration) {
+      const slot = measuredById.get(clip.id)
+      const equal = slot?.startMs === clip.startMs
+      console.log(
+        `  id=${clip.id}  measuredStartMs=${String(slot?.startMs)}  ` +
+          `narrationPlacedAtMs=${String(clip.startMs)}  equal=${String(equal)}`
+      )
+      const { meanDb, maxDb } = probeVolumeDb(videoPath, clip.startMs, 300)
+      console.log(
+        `    non-silence probe @${String(clip.startMs)}ms (300ms window): ` +
+          `mean=${meanDb.toFixed(1)}dB max=${maxDb.toFixed(1)}dB ` +
+          `${maxDb > -50 ? "(non-silent)" : "(SILENT — drift?)"}`
+      )
+    }
+  }
+
+  const captureSlots = input.measured.filter(item => item.kind === "capture")
+  if (captureSlots.length > 0) {
+    console.log(chalk.bold("\ncapture slot(s):"))
+    for (const slot of captureSlots) {
+      console.log(`  id=${slot.id}  [${String(slot.startMs)}, ${String(slot.endMs)}]`)
+    }
+  }
+
+  const masterTotalMs = Math.max(...input.measured.map(item => item.endMs))
+  const videoDurationMs = ffprobeDurationMs(videoPath)
+  console.log(chalk.bold("\nfinal duration check:"))
+  console.log(
+    `  master-timeline total=${String(masterTotalMs)}ms  final mp4 duration=${String(videoDurationMs)}ms`
+  )
 }

@@ -1,0 +1,58 @@
+{
+  "target": {
+    "url": "http://127.0.0.1:4321",
+    "viewport": { "width": 1920, "height": 1080, "dpr": 2 },
+    "chromePath": "env:CHROME_PATH",
+    "readyFlag": "body[data-ready=true]"
+  },
+  "brand": {
+    "preset": "naia",
+    "tokens": { "accent": "#5B8CFF" }
+  },
+  "timeline": [
+    {
+      "kind": "scene",
+      "id": "intro",
+      "template": "hero-split",
+      "data": { "title": "Naia", "subtitle": "The relational AI companion" },
+      "duration": 4000,
+      "narration": "Meet Naia, the relational A.I. companion that remembers you."
+    },
+    {
+      "kind": "capture",
+      "id": "demo",
+      "record": { "fps": 30, "maxDuration": 8000 },
+      "steps": [
+        { "action": "navigate", "path": "" },
+        { "action": "click", "selector": "[data-tid=\"explore\"]" },
+        { "action": "waitFor", "selector": "[data-tid=\"ready-done\"]", "timeout": 8000 }
+      ],
+      "screenshot": { "at": ["[data-tid=\"ready-done\"]"] }
+    },
+    {
+      "kind": "scene",
+      "id": "outro",
+      "template": "cta-card",
+      "data": { "title": "Naia", "cta": "naia.app" },
+      "duration": 3000,
+      "narration": "Start your first conversation with Naia today, at naia dot app."
+    }
+  ],
+  "voice": {
+    "provider": "elevenlabs",
+    "voiceId": "21m00Tcm4TlvDq8ikWAM",
+    "model": "eleven_multilingual_v2"
+  },
+  "music": {
+    "prompt": "soft ambient synth pad, hopeful and warm, no drums",
+    "duckDb": -14,
+    "fade": 1500
+  },
+  "output": {
+    "dir": "./out",
+    "video": "showreel.mp4",
+    "deck": "deck.pdf",
+    "res": "1080p",
+    "seed": 42
+  }
+}
