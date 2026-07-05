@@ -28,6 +28,7 @@ import {
   type FilesystemLike,
 } from "@canvakit/core"
 
+import { BUILTIN_SCENES, type BuiltinScene } from "./builtin-scenes.generated.js"
 import type { SceneItem } from "../core/index.js"
 
 /** `SceneItem.data` — an arbitrary map of scene fields (title, subtitle, …). */
@@ -182,112 +183,56 @@ export class SceneTemplateRegistry {
 // ── Built-in scheme: `builtin:<id>` ─────────────────────────────────
 
 /**
- * The `hero-split` canva — ported verbatim (markup + CSS) from the old
- * hand-rolled `renderHeroSplit` in `renderer/index.ts`. The accent color
- * now flows through `$design.colors.accent` (the designkit context
- * bridge — see `render-canva.ts`) instead of a JS template-literal
- * interpolation; every other rule is unchanged.
+ * The built-in canva themselves — `scenes/*.md`, frontmatter + mustache
+ * body, same format `ws:` canva use. `builtin-scenes.generated.ts` is a
+ * committed codegen artifact (`scripts/gen-builtin-scenes.mjs`) keyed by
+ * canonical id, with `aliases` (e.g. `hero-split` → `hero`) flattened at
+ * resolve time below rather than in the generated map.
  */
-const HERO_SPLIT_SOURCE = `---
-template: true
----
-<!doctype html>
-<html>
-  <head>
-    <meta charset="utf-8" />
-    <style>
-      * { box-sizing: border-box; }
-      html, body {
-        margin: 0;
-        padding: 0;
-        width: 100vw;
-        height: 100vh;
-        overflow: hidden;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      }
-      .hero-split { display: flex; width: 100%; height: 100%; }
-      .hero-split__panel { flex: 1; display: flex; align-items: center; justify-content: center; padding: 4vw; }
-      .hero-split__panel--accent { background: {{$design.colors.accent}}; color: #ffffff; }
-      .hero-split__panel--dark { background: #0a0a0f; color: #e6e6f0; }
-      .hero-split h1 { font-size: 4vw; font-weight: 700; margin: 0; }
-      .hero-split p { font-size: 2vw; margin: 0; }
-    </style>
-  </head>
-  <body>
-    <div class="hero-split">
-      <div class="hero-split__panel hero-split__panel--accent"><h1>{{title}}</h1></div>
-      <div class="hero-split__panel hero-split__panel--dark"><p>{{subtitle}}</p></div>
-    </div>
-  </body>
-</html>
-`
 
-/**
- * The `cta-card` canva — ported verbatim from the old `renderCtaCard`.
- * The `{{#cta}}…{{/cta}}` section reproduces the old `cta ? … : ""`
- * ternary (mustache renders a falsy/empty section as nothing).
- */
-const CTA_CARD_SOURCE = `---
-template: true
----
-<!doctype html>
-<html>
-  <head>
-    <meta charset="utf-8" />
-    <style>
-      * { box-sizing: border-box; }
-      html, body {
-        margin: 0;
-        padding: 0;
-        width: 100vw;
-        height: 100vh;
-        overflow: hidden;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      }
-      .cta-card { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: #0a0a0f; }
-      .cta-card__box { text-align: center; color: #ffffff; }
-      .cta-card h1 { font-size: 5vw; font-weight: 700; margin: 0 0 1.5vw; }
-      .cta-card__cta { display: inline-block; padding: 1vw 3vw; border-radius: 999px; background: {{$design.colors.accent}}; font-size: 2vw; font-weight: 600; }
-    </style>
-  </head>
-  <body>
-    <div class="cta-card">
-      <div class="cta-card__box">
-        <h1>{{title}}</h1>
-        {{#cta}}<div class="cta-card__cta">{{cta}}</div>{{/cta}}
-      </div>
-    </div>
-  </body>
-</html>
-`
-
-interface BuiltinCanva {
-  source: string
-  slots: string[]
+/** Resolve a builtin id — a canonical key, or one of its `aliases` — to its scene. */
+function findBuiltinScene(id: string): BuiltinScene | null {
+  const direct = BUILTIN_SCENES[id]
+  if (direct) return direct
+  for (const scene of Object.values(BUILTIN_SCENES)) {
+    if (scene.aliases?.includes(id)) return scene
+  }
+  return null
 }
 
-const BUILTIN_CANVAS: Record<string, BuiltinCanva> = {
-  "hero-split": { source: HERO_SPLIT_SOURCE, slots: ["title", "subtitle"] },
-  // ergonomic alias — same canva, shorter ref.
-  hero: { source: HERO_SPLIT_SOURCE, slots: ["title", "subtitle"] },
-  "cta-card": { source: CTA_CARD_SOURCE, slots: ["title", "cta"] },
-  cta: { source: CTA_CARD_SOURCE, slots: ["title", "cta"] },
+/** Every ref resolvable under `builtin:` — canonical ids plus their aliases. */
+function builtinRefs(): string[] {
+  const refs: string[] = []
+  for (const [id, scene] of Object.entries(BUILTIN_SCENES)) {
+    refs.push(id)
+    if (scene.aliases) refs.push(...scene.aliases)
+  }
+  return refs
 }
 
 const builtinResolver: SceneTemplateResolver = async id => {
-  const canva = BUILTIN_CANVAS[id]
-  if (!canva) {
+  const scene = findBuiltinScene(id)
+  if (!scene) {
     console.warn(
       `[canvakit-showreel] Unknown builtin scene template "builtin:${id}" — available: ` +
-        `${Object.keys(BUILTIN_CANVAS).join(", ")}.`
+        `${builtinRefs().join(", ")}.`
     )
     return null
   }
-  return { id: `builtin:${id}`, source: canva.source, slots: canva.slots, defaults: {} }
+  return { id: `builtin:${id}`, source: scene.source, slots: scene.slots, defaults: scene.defaults ?? {} }
 }
 
 const builtinLister: SceneTemplateLister = async () => {
-  return Object.keys(BUILTIN_CANVAS).map(id => ({ ref: `builtin:${id}`, scheme: "builtin" }))
+  return builtinRefs().map(ref => ({ ref: `builtin:${ref}`, scheme: "builtin" }))
+}
+
+/**
+ * Look up a builtin canva's raw `.md` source by id or alias — for the
+ * future `canvakit scene init <builtin> <dest>` (Rang 6) to copy into the
+ * workspace for editing.
+ */
+export function builtinSceneSource(id: string): string | null {
+  return findBuiltinScene(id)?.source ?? null
 }
 
 // ── `ws:<path>` — a canva authored in the workspace ─────────────────

@@ -3,6 +3,7 @@
  */
 
 export {
+  builtinSceneSource,
   createDefaultSceneTemplateRegistry,
   defaultSceneTemplateRegistry,
   resolveSceneTemplate,
@@ -16,5 +17,9 @@ export {
   type SceneTemplateResolver,
   type SceneTemplateSource,
 } from "./registry.js"
+
+// Builtin canva source access — for the future `scene init` (Rang 6) to
+// copy a builtin `.md` into the workspace.
+export { BUILTIN_SCENES, type BuiltinScene } from "./builtin-scenes.generated.js"
 
 export { renderCanva } from "./render-canva.js"
