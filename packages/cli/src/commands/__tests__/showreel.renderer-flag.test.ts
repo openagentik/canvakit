@@ -84,7 +84,11 @@ describe("canvakit showreel --renderer", () => {
   })
 
   it('"agentic" selects runShowreelWith, composed with agenticVisualRenderer({ maxRounds: 2 })', async () => {
-    const code = await runShowreel(configPath, { render: true, renderer: "agentic" })
+    // cache: false — this test exercises the real renderScenes closure below
+    // (real cachingVisualRenderer wrapping the fake agentic renderer), and
+    // the fake's clip path doesn't exist on disk for the cache to copy.
+    // Cache behaviour itself is covered by showreel/src/renderer/__tests__/cache.test.ts.
+    const code = await runShowreel(configPath, { render: true, renderer: "agentic", cache: false })
 
     expect(code).toBe(0)
     expect(runShowreelDefaultMock).not.toHaveBeenCalled()
@@ -108,11 +112,16 @@ describe("canvakit showreel --renderer", () => {
     expect(result.clipPaths).toEqual([fakeClip.clipPath])
   })
 
-  it('"html-still" selects runShowreel (runShowreelWith untouched) — the explicit offline fallback', async () => {
+  it('"html-still" now also routes through runShowreelWith (cache-wrapped default renderer), not the bare runShowreel, and never touches agenticVisualRenderer', async () => {
     const code = await runShowreel(configPath, { render: true, renderer: "html-still" })
 
     expect(code).toBe(0)
-    expect(runShowreelDefaultMock).toHaveBeenCalledTimes(1)
-    expect(runShowreelWithMock).not.toHaveBeenCalled()
+    expect(runShowreelDefaultMock).not.toHaveBeenCalled()
+    expect(runShowreelWithMock).toHaveBeenCalledTimes(1)
+    expect(agenticVisualRendererMock).not.toHaveBeenCalled()
+
+    const deps = runShowreelWithMock.mock.calls[0]?.[0]
+    expect(deps).toBeDefined()
+    expect(typeof deps?.renderScenes).toBe("function")
   })
 })

@@ -26,6 +26,10 @@ import { findChrome } from "../browser/index.js"
 import { createLocalFs } from "../brand/node-fs.js"
 import { renderCanva } from "../templates/render-canva.js"
 import { resolveSceneTemplate } from "../templates/registry.js"
+import { cachingVisualRenderer } from "./cache.js"
+import type { SceneCacheOptions } from "./cache.js"
+
+export { cachingVisualRenderer, type SceneCacheOptions } from "./cache.js"
 
 /** One rendered scene clip — an exact-duration mp4 + the duration it claims. */
 export interface RenderedClip {
@@ -49,6 +53,12 @@ export interface VisualRenderer {
 export interface ResolveVisualRendererOptions {
   /** An explicit renderer to use (e.g. a Remotion-backed adapter). Wins. */
   renderer?: VisualRenderer
+  /**
+   * Wrap the resolved renderer with the content-addressed scene cache
+   * (see `./cache.js`). Absent, or `enabled: false`, leaves the resolved
+   * renderer untouched — same behaviour as before this option existed.
+   */
+  cache?: SceneCacheOptions
 }
 
 /**
@@ -63,7 +73,8 @@ export interface ResolveVisualRendererOptions {
 export function resolveVisualRenderer(
   opts: ResolveVisualRendererOptions = {}
 ): VisualRenderer {
-  return opts.renderer ?? createHtmlStillVisualRenderer()
+  const base = opts.renderer ?? createHtmlStillVisualRenderer()
+  return opts.cache ? cachingVisualRenderer(base, opts.cache) : base
 }
 
 const SCENE_VIEWPORT = { width: 1920, height: 1080, dpr: 2 }

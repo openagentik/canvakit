@@ -91,10 +91,33 @@ program
       .choices(["html-still", "agentic"])
       .default("agentic")
   )
-  .action(async (config: string, opts: { render: boolean; renderer: ShowreelRenderer }) => {
-    const code = await runShowreel(config, { render: opts.render, renderer: opts.renderer })
-    process.exit(code)
-  })
+  .option(
+    "--no-cache",
+    "disable the content-addressed scene render cache (on by default — re-renders every scene even when nothing changed)"
+  )
+  .option(
+    "--cache-dir <dir>",
+    "override the scene render cache directory (default: .canvakit/scene-cache)"
+  )
+  .action(
+    async (
+      config: string,
+      opts: {
+        render: boolean
+        renderer: ShowreelRenderer
+        cache: boolean
+        cacheDir?: string
+      }
+    ) => {
+      const code = await runShowreel(config, {
+        render: opts.render,
+        renderer: opts.renderer,
+        cache: opts.cache,
+        cacheDir: opts.cacheDir,
+      })
+      process.exit(code)
+    }
+  )
 
 const design = program
   .command("design")

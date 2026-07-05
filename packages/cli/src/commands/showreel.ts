@@ -19,12 +19,13 @@ import type { AssembleInput } from "@canvakit/showreel"
 import {
   validateConfig,
   ShowreelConfigError,
-  runShowreel as renderShowreelDefault,
   runShowreelWith,
   runCapture,
   synthesizeAudio,
   assemble,
   renderScenesWith,
+  resolveVisualRenderer,
+  cachingVisualRenderer,
 } from "@canvakit/showreel"
 import { agenticVisualRenderer } from "@canvakit/showreel-agentic"
 
@@ -89,7 +90,12 @@ function stripJsonComments(raw: string): string {
 
 export async function runShowreel(
   configPath: string,
-  opts: { render?: boolean; renderer?: ShowreelRenderer } = {}
+  opts: {
+    render?: boolean
+    renderer?: ShowreelRenderer
+    cache?: boolean
+    cacheDir?: string
+  } = {}
 ): Promise<number> {
   const abs = path.resolve(process.cwd(), configPath)
 
@@ -179,9 +185,33 @@ export async function runShowreel(
     return 0
   }
 
+  const cacheEnabled = opts.cache ?? true
+  console.log(
+    chalk.bold("cache:"),
+    cacheEnabled
+      ? `on — ${opts.cacheDir ?? ".canvakit/scene-cache"} (--no-cache to disable)`
+      : "off (--no-cache)"
+  )
+
   try {
     if (opts.renderer === "html-still") {
-      const artifacts = await renderShowreelDefault(config)
+      const artifacts = await runShowreelWith(
+        {
+          runCapture,
+          synthesizeAudio,
+          assemble,
+          renderScenes: (items, brand, startOffsetMs) =>
+            renderScenesWith(
+              resolveVisualRenderer({
+                cache: { enabled: cacheEnabled, dir: opts.cacheDir, salt: "html-still:v1" },
+              }),
+              items,
+              brand,
+              startOffsetMs
+            ),
+        },
+        config
+      )
       console.log(chalk.bold("\nvideoPath:"), artifacts.videoPath)
       console.log(chalk.bold("deckPath:"), artifacts.deckPath)
       return 0
@@ -201,7 +231,11 @@ export async function runShowreel(
             const item = items[0]
             const startedAtMs = performance.now()
             const result = await renderScenesWith(
-              agenticVisualRenderer({ maxRounds: 2 }),
+              cachingVisualRenderer(agenticVisualRenderer({ maxRounds: 2 }), {
+                enabled: cacheEnabled,
+                dir: opts.cacheDir,
+                salt: "agentic:maxRounds=2:v1",
+              }),
               items,
               brand,
               startOffsetMs
