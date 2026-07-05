@@ -33,6 +33,12 @@ export interface RenderedClip {
 /** Turn one scene into an exact-duration video clip. Mirrors ChromeRenderer. */
 export interface VisualRenderer {
   renderScene(item: SceneItem, brand: Brand): Promise<RenderedClip>
+  /**
+   * Release any resources held across `renderScene` calls (e.g. a shared
+   * headless browser). Called once per batch by `renderScenesWith`; a
+   * renderer stays usable after — the next `renderScene` re-acquires lazily.
+   */
+  dispose?(): Promise<void>
 }
 
 export interface ResolveVisualRendererOptions {
@@ -57,36 +63,54 @@ const SCENE_FPS = 30
  * screencast — the content is static, so there's nothing to record
  * frame-by-frame).
  */
-export const htmlStillVisualRenderer: VisualRenderer = {
-  async renderScene(item: SceneItem, brand: Brand): Promise<RenderedClip> {
-    const executablePath = findChrome()
-    if (!executablePath) {
-      throw new Error(
-        "htmlStillVisualRenderer: no Chrome executable found. Set the CHROME_PATH env var " +
-          "to a Chrome/Chromium binary."
-      )
+export const htmlStillVisualRenderer: VisualRenderer = (() => {
+  // One browser shared across renderScene calls (launched lazily, torn down
+  // by dispose()) — a per-scene launch multiplies Chrome cold-start by the
+  // scene count for nothing, since scenes render sequentially anyway.
+  let browserPromise: Promise<
+    Awaited<ReturnType<typeof puppeteer.launch>>
+  > | null = null
+
+  function acquireBrowser() {
+    if (!browserPromise) {
+      const executablePath = findChrome()
+      if (!executablePath) {
+        throw new Error(
+          "htmlStillVisualRenderer: no Chrome executable found. Set the CHROME_PATH env var " +
+            "to a Chrome/Chromium binary."
+        )
+      }
+      browserPromise = puppeteer.launch({
+        executablePath,
+        headless: true,
+        args: ["--no-sandbox", "--disable-setuid-sandbox"],
+        defaultViewport: {
+          width: SCENE_VIEWPORT.width,
+          height: SCENE_VIEWPORT.height,
+          deviceScaleFactor: SCENE_VIEWPORT.dpr,
+        },
+      })
     }
+    return browserPromise
+  }
 
-    const outDir = mkdtempSync(join(tmpdir(), "showreel-scenes-"))
-    const browser = await puppeteer.launch({
-      executablePath,
-      headless: true,
-      args: ["--no-sandbox", "--disable-setuid-sandbox"],
-      defaultViewport: {
-        width: SCENE_VIEWPORT.width,
-        height: SCENE_VIEWPORT.height,
-        deviceScaleFactor: SCENE_VIEWPORT.dpr,
-      },
-    })
-
-    try {
+  return {
+    async renderScene(item: SceneItem, brand: Brand): Promise<RenderedClip> {
+      const outDir = mkdtempSync(join(tmpdir(), "showreel-scenes-"))
+      const browser = await acquireBrowser()
       const clipPath = await recordScene(browser, item, brand, outDir)
       return { clipPath, durationMs: item.duration }
-    } finally {
-      await browser.close()
-    }
-  },
-}
+    },
+
+    async dispose(): Promise<void> {
+      const pending = browserPromise
+      browserPromise = null
+      if (pending) {
+        await (await pending).close()
+      }
+    },
+  }
+})()
 
 async function recordScene(
   browser: Awaited<ReturnType<typeof puppeteer.launch>>,

@@ -34,14 +34,18 @@ export async function renderScenesWith(
   const clipPaths: string[] = []
   let cursorMs = startOffsetMs
 
-  for (const item of items) {
-    const { clipPath } = await renderer.renderScene(item, brand)
-    clipPaths.push(clipPath)
+  try {
+    for (const item of items) {
+      const { clipPath } = await renderer.renderScene(item, brand)
+      clipPaths.push(clipPath)
 
-    const startMs = cursorMs
-    const endMs = startMs + item.duration
-    timeline.push({ id: item.id, kind: "scene", startMs, endMs })
-    cursorMs = endMs
+      const startMs = cursorMs
+      const endMs = startMs + item.duration
+      timeline.push({ id: item.id, kind: "scene", startMs, endMs })
+      cursorMs = endMs
+    }
+  } finally {
+    await renderer.dispose?.()
   }
 
   return { timeline, clipPaths }
