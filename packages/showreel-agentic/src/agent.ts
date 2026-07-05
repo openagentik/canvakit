@@ -62,7 +62,6 @@ export function resolveSceneAgent(opts: ResolveSceneAgentOptions = {}): SceneAge
 const DEFAULT_DAEMON_URL = "http://127.0.0.1:18790"
 const DEFAULT_ADAPTER = "claude-code"
 const DEFAULT_MODEL = "claude-sonnet-5"
-const DEFAULT_EFFORT = "high"
 const DEFAULT_POLL_INTERVAL_MS = 2000
 // A real scene-authoring session runs Chrome + puppeteer scripts + several
 // self-critique rounds end to end — 10 minutes proved too tight even for a
@@ -112,7 +111,11 @@ export function agentprotoSceneAgent(opts: ResolveSceneAgentOptions = {}): Scene
   const adapter = opts.adapter ?? DEFAULT_ADAPTER
   const mode = opts.mode
   const model = opts.model ?? DEFAULT_MODEL
-  const effort = opts.effort ?? DEFAULT_EFFORT
+  // Effort is opt-in: only forwarded when the caller sets it. Some adapters
+  // (e.g. claude-sdk) reject an `effort` option outright — sending a default
+  // would fail every spawn — so absent an explicit value the adapter applies
+  // its own per-model default.
+  const effort = opts.effort
   const pollIntervalMs = opts.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS
 
@@ -158,7 +161,7 @@ async function startSession(
   brief: SceneBrief,
   adapter: string,
   model: string,
-  effort: string,
+  effort?: string,
   mode?: string
 ): Promise<string> {
   let response: Response
@@ -173,7 +176,7 @@ async function startSession(
         adapter,
         ...(mode ? { mode } : {}),
         model,
-        effort,
+        ...(effort ? { effort } : {}),
         cwd: brief.workdir,
         prompt: brief.prompt,
         label: `showreel-agentic:${brief.item.id}`,

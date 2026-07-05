@@ -205,7 +205,7 @@ export async function runShowreel(
     console.log(
       chalk.bold("agent:"),
       `${opts.adapter ?? "claude-code"}${opts.mode ? `/${opts.mode}` : ""}` +
-        ` model=${opts.model ?? "claude-sonnet-5"} effort=${opts.effort ?? "high"}`
+        ` model=${opts.model ?? "claude-sonnet-5"} effort=${opts.effort ?? "(adapter default)"}`
     )
   }
 
