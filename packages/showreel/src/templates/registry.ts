@@ -298,6 +298,14 @@ const wsResolver: SceneTemplateResolver = async (id, { fs }) => {
     console.warn("[canvakit-showreel] Empty ws: scene template path.")
     return null
   }
+  // A `ws:` ref addresses a canva INSIDE the workspace — the backing fs
+  // (`createLocalFs`) resolves against cwd without containment, so a `..`
+  // segment could escape it and read arbitrary host files. `item.template`
+  // may be attacker-influenced, so refuse any traversal outright.
+  if (path.split("/").some(segment => segment === "..")) {
+    console.warn(`[canvakit-showreel] ws: path "${path}" escapes the workspace — refused.`)
+    return null
+  }
   try {
     if (!(await fs.exists(path))) {
       console.warn(`[canvakit-showreel] ws:${path} not found in workspace.`)

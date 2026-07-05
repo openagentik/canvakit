@@ -98,6 +98,22 @@ describe("resolveSceneTemplate", () => {
     expect(warn).toHaveBeenCalled()
     warn.mockRestore()
   })
+
+  it("refuses a ws: path that escapes the workspace via .. (no fs read)", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const exists = vi.fn(async () => true)
+    const readFile = vi.fn(async () => "secret")
+    const guardedFs: FilesystemLike = { ...memoryFs({}), exists, readFile }
+
+    const template = await resolveSceneTemplate("ws:../../../../etc/passwd", { fs: guardedFs })
+
+    expect(template).toBeNull()
+    // Refused before ever touching the filesystem.
+    expect(exists).not.toHaveBeenCalled()
+    expect(readFile).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("escapes the workspace"))
+    warn.mockRestore()
+  })
 })
 
 describe("SceneTemplateRegistry.list", () => {
