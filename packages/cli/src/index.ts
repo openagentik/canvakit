@@ -8,6 +8,7 @@
 import { Command, Option } from "commander"
 import { runDesignList } from "./commands/design.js"
 import { runExport } from "./commands/export.js"
+import { runInstallMcp } from "./commands/install.js"
 import { runInit } from "./commands/init.js"
 import { runMcp } from "./commands/mcp.js"
 import { runRender } from "./commands/render.js"
@@ -148,6 +149,39 @@ program
     const code = await runValidate(template)
     process.exit(code)
   })
+
+const install = program
+  .command("install")
+  .description("Register canvakit with a host (MCP server, …) instead of hand-editing config.")
+
+install
+  .command("mcp")
+  .description(
+    "Register the canvakit MCP server (render / export / validate / generate_document / refine_document) with Claude Code — or print the stanza for any MCP client. Prints by default; --run executes `claude mcp add`."
+  )
+  .option("--client <client>", "claude | json (default claude)")
+  .option("--root <dir>", "canvakit mcp root — templates + file-sources base dir (default cwd)")
+  .option("--name <name>", "MCP server name (default canvakit)")
+  .option("--scope <scope>", "claude config scope: local | project | user (default project)")
+  .option("--run", "execute `claude mcp add` instead of only printing it", false)
+  .action(
+    async (opts: {
+      client?: string
+      root?: string
+      name?: string
+      scope?: string
+      run?: boolean
+    }) => {
+      const code = await runInstallMcp({
+        client: opts.client,
+        root: opts.root,
+        name: opts.name,
+        scope: opts.scope,
+        run: opts.run,
+      })
+      process.exit(code)
+    }
+  )
 
 program
   .command("init [name]")
