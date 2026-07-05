@@ -1,13 +1,15 @@
 /**
  * `canvakit mcp` — serve canvakit as an MCP server over stdio.
  *
- * Exposes three tools so an agent host (Claude Desktop, Cursor, the agentproto
+ * Exposes tools so an agent host (Claude Desktop, Cursor, the agentproto
  * daemon, any MCP client) can render / export / validate canvakit templates
- * without shelling out:
+ * and drive the @canvakit/agent plugin engine without shelling out:
  *
  *   - `render_template`   → resolve sources + render to HTML (returned inline)
  *   - `export_artifact`   → render + export to a file (pdf / png / html / …)
  *   - `validate_template` → parse frontmatter, report identity + source status
+ *   - `generate_document` → run a @canvakit/agent plugin type (e.g. "cv") → file
+ *   - `refine_document`   → the agentic render→critique→edit→re-render loop
  *
  * Templates and their `file` / `query` sources resolve against a base
  * directory: the `--root` flag, else `CANVAKIT_MCP_ROOT`, else the process cwd.
@@ -21,6 +23,8 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
 import { render, registerTool, _clearToolRegistry } from "@canvakit/core"
 import { exportCanvas, type ExportFormat } from "@canvakit/export"
+import { generate, refine } from "@canvakit/agent"
+import { register as registerCvPlugin } from "@canvakit/plugin-cv"
 import { createLocalFs } from "../local-fs.js"
 
 export interface McpOptions {
@@ -64,6 +68,9 @@ function textResult(payload: unknown) {
 export function createCanvakitMcpServer(root: string): McpServer {
   const server = new McpServer({ name: "canvakit", version: "0.1.0" })
   const fsAdapter = createLocalFs(root)
+  // Make the first-party plugin types (e.g. "cv") resolvable by
+  // generate_document / refine_document. New types register the same way.
+  registerCvPlugin()
 
   server.tool(
     "render_template",
@@ -172,6 +179,80 @@ export function createCanvakitMcpServer(root: string): McpServer {
         statuses: res.statuses ?? {},
         warnings: res.warnings ?? [],
       })
+    }
+  )
+
+  server.tool(
+    "generate_document",
+    'Generate a document via a @canvakit/agent plugin TYPE (e.g. "cv"), resolving it in the plugin registry, validating `input` against that plugin\'s own schema, rendering, and writing the artifact to `output`. `input` is the plugin\'s own I/O shape — for "cv": { templatePath, dataPath?, design?, fonts?, photo?, variables? } (paths resolve against the server root).',
+    {
+      type: z.string().describe('Plugin type key, e.g. "cv".'),
+      input: z
+        .record(z.string(), z.unknown())
+        .describe("The plugin's own input object (validated against its schema)."),
+      output: z
+        .string()
+        .describe("Output file path (relative to the server root or absolute)."),
+    },
+    async ({ type, input, output }) => {
+      try {
+        const artifact = await generate(type, input, { ctx: { cwd: root } })
+        const outAbs = path.resolve(root, output)
+        await fs.mkdir(path.dirname(outAbs), { recursive: true })
+        await fs.writeFile(outAbs, artifact.bytes)
+        return textResult({
+          path: outAbs,
+          type,
+          format: artifact.format,
+          filename: artifact.filename,
+          bytes: artifact.bytes.length,
+        })
+      } catch (err) {
+        return textResult({
+          error: err instanceof Error ? err.message : String(err),
+        })
+      }
+    }
+  )
+
+  server.tool(
+    "refine_document",
+    "Run the agentic refine loop for a plugin TYPE — render → preview(png) → critique → bounded edit → re-render, up to `maxRounds`. Uses the built-in deterministic StubCritic (a real vision critic is a separate adapter). Writes the final artifact to `output` and returns the round-by-round trace.",
+    {
+      type: z.string().describe('Plugin type key, e.g. "cv".'),
+      input: z
+        .record(z.string(), z.unknown())
+        .describe("The plugin's own input object."),
+      output: z.string().describe("Output file path for the final artifact."),
+      maxRounds: z
+        .number()
+        .int()
+        .positive()
+        .optional()
+        .describe("Hard cap on critique/edit rounds. Default 5."),
+    },
+    async ({ type, input, output, maxRounds }) => {
+      try {
+        const res = await refine(type, input, {
+          ctx: { cwd: root },
+          ...(maxRounds ? { maxRounds } : {}),
+        })
+        const outAbs = path.resolve(root, output)
+        await fs.mkdir(path.dirname(outAbs), { recursive: true })
+        await fs.writeFile(outAbs, res.artifact.bytes)
+        return textResult({
+          path: outAbs,
+          type,
+          format: res.artifact.format,
+          bytes: res.artifact.bytes.length,
+          converged: res.converged,
+          rounds: res.rounds,
+        })
+      } catch (err) {
+        return textResult({
+          error: err instanceof Error ? err.message : String(err),
+        })
+      }
     }
   )
 
