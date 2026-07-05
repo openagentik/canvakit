@@ -258,7 +258,14 @@ const wsResolver: SceneTemplateResolver = async (id, { fs }) => {
     }
     const source = await readText(fs, path)
     const { template } = parseTemplate(source, path)
-    const slots = template ? extractTopLevelReferences(template.body) : []
+    // Drop `$`-prefixed references (e.g. `$design.colors.accent`) — those are
+    // contributed by the designkit bridge in `renderCanva`, not scene-author
+    // data, so they are never real slots. Mirrors the built-in codegen
+    // (`scripts/gen-builtin-scenes.lib.mjs`) so `ws:` and `builtin:` canva
+    // derive slots identically (keeps `canvakit scene validate` honest).
+    const slots = template
+      ? extractTopLevelReferences(template.body).filter(name => !name.startsWith("$"))
+      : []
     return { id: `ws:${path}`, source, slots, defaults: {} }
   } catch (err) {
     console.warn(

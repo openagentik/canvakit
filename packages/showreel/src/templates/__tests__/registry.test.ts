@@ -91,6 +91,17 @@ describe("resolveSceneTemplate", () => {
     expect(template?.slots.sort()).toEqual(["kicker", "title"])
   })
 
+  it("excludes `$`-prefixed designkit-bridge refs from ws: derived slots", async () => {
+    const fs = memoryFs({
+      "_scenes/branded.md":
+        "---\ntemplate: true\n---\n<h1 style=\"color:{{$design.colors.accent}}\">{{title}}</h1>",
+    })
+    const template = await resolveSceneTemplate("ws:_scenes/branded.md", { fs })
+    expect(template).not.toBeNull()
+    // `$design.colors.accent` is contributed by renderCanva, not author data.
+    expect(template?.slots).toEqual(["title"])
+  })
+
   it("returns null + warns when the ws: path doesn't exist", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
     const template = await resolveSceneTemplate("ws:_scenes/missing.md", { fs: emptyFs })
