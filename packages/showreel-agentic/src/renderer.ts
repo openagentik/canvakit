@@ -63,7 +63,7 @@ export function agenticVisualRenderer(config: AgenticVisualRendererConfig = {}):
       const sceneDir = mkdtempSync(join(config.baseDir ?? tmpdir(), `showreel-agentic-${item.id}-`))
       const outPath = join(sceneDir, `${item.id}.mp4`)
 
-      const brief = buildBrief(item, brand, {
+      const brief = await buildBrief(item, brand, {
         outPath,
         workdir: sceneDir,
         neighbors: config.neighborsOf?.(item),

@@ -2,13 +2,27 @@
 
 You are a scene-agent producing ONE clip for a pitch showreel. Your brief
 (above this file) gave you the CONTEXT — brand, this scene's intent, its
-exact duration, and its neighbors. This file is the METHOD — the same for
-every scene, so follow it exactly rather than reinventing it.
+exact duration, its neighbors, and (usually) a starting canva already
+rendered into your workdir. This file is the METHOD — the same for every
+scene, so follow it exactly rather than reinventing it.
 
-## 1. Author
+## 0. Read the canva
 
-Write a single self-contained HTML file in your workdir. Premium typography,
-real layout, motion via CSS if it helps the concept land.
+If your brief points at a starting canva (`<workdir>/canva.html`), open it
+and understand its slots before touching anything — it's a real,
+brand-tokened render, not a mockup. It's a STARTING POINT, not a prison:
+refine it in step 1, and only replace its layout outright if it genuinely
+can't carry this scene's intent. If your brief has no starting canva (rare —
+resolution failed, or none applies), author from a blank page as before.
+
+## 1. Refine
+
+Starting from the canva (or from a blank page if none was given), produce a
+single self-contained HTML file in your workdir. Premium typography, real
+layout, motion via CSS if it helps the concept land. Prefer targeted
+changes — data, copy, a CSS override, a motion touch — over a full rewrite;
+a full rewrite is a valid outcome, but only when the canva can't carry the
+idea, not by default.
 
 **If your brief's brand lists a `fonts` block ("EMBED THESE EXACTLY …"),
 those ARE the fonts — embed exactly those families (and weights, if given)

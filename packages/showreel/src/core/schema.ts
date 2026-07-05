@@ -127,7 +127,14 @@ const narrationField = z.string().optional()
 export const SceneItemSchema = z.object({
   kind: z.literal("scene"),
   id: z.string().min(1),
-  /** designkit template name rendered to HTML/CSS then recorded */
+  /**
+   * A scene template ref, resolved via `SceneTemplateRegistry` /
+   * `resolveSceneTemplate` (`../templates/registry.js`) into a canvakit-core
+   * canva rendered by `renderCanva`. Accepts a scheme-prefixed ref
+   * (`"builtin:hero-split"`, `"ws:_scenes/foo.md"`) or a bare name
+   * (`"hero-split"`), which falls back to `builtin:<name>` — back-compat
+   * with configs authored before the registry existed.
+   */
   template: z.string().min(1),
   /** template data (title, subtitle, …) */
   data: z.record(z.string(), z.unknown()).default({}),

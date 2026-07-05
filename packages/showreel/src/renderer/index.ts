@@ -19,8 +19,13 @@ import { join } from "node:path"
 
 import puppeteer from "puppeteer-core"
 
+import type { FilesystemLike } from "@canvakit/core"
+
 import type { Brand, SceneItem } from "../core/index.js"
 import { findChrome } from "../browser/index.js"
+import { createLocalFs } from "../brand/node-fs.js"
+import { renderCanva } from "../templates/render-canva.js"
+import { resolveSceneTemplate } from "../templates/registry.js"
 
 /** One rendered scene clip — an exact-duration mp4 + the duration it claims. */
 export interface RenderedClip {
@@ -61,7 +66,6 @@ export function resolveVisualRenderer(
   return opts.renderer ?? createHtmlStillVisualRenderer()
 }
 
-const DEFAULT_ACCENT = "#5B8CFF"
 const SCENE_VIEWPORT = { width: 1920, height: 1080, dpr: 2 }
 const SCENE_FPS = 30
 
@@ -138,7 +142,8 @@ async function recordScene(
 ): Promise<string> {
   const page = await browser.newPage()
   try {
-    await page.setContent(renderSceneHtml(item, brand), { waitUntil: "load" })
+    const html = await renderSceneHtml(item, brand)
+    await page.setContent(html, { waitUntil: "load" })
     return await captureScenePage(page, item, outDir)
   } finally {
     await page.close()
@@ -209,190 +214,30 @@ function encodeStillToMp4(
 }
 
 /* -------------------------------------------------------------------- *
- * HTML rendering — minimal hand-rolled templates (designkit has no
- * html-template renderer; it's a token registry). Wire a real
- * @canvakit/designkit template registry here later.
+ * HTML rendering — a scene's `template` is a canvakit-core canva, resolved
+ * via the `SceneTemplateRegistry` and rendered via `renderCanva` (the
+ * design↔render bridge — see `../templates/render-canva.ts`).
  * -------------------------------------------------------------------- */
 
-type SceneTemplateRenderer = (item: SceneItem, brand: Brand) => string
-
-const SCENE_TEMPLATES: Record<string, SceneTemplateRenderer> = {
-  "hero-split": renderHeroSplit,
-  "cta-card": renderCtaCard,
-}
-
-/** Render a scene's `template` + `data` + `brand.tokens` to a full HTML page. */
-export function renderSceneHtml(item: SceneItem, brand: Brand): string {
-  const renderer = SCENE_TEMPLATES[item.template]
-  if (!renderer) {
+/**
+ * Render a scene's `template` + `data` + `brand` to a full HTML page.
+ * `fs` resolves `ws:` scene-template refs (a canva authored in the
+ * workspace); defaults to a Node fs rooted at `process.cwd()`, same
+ * default `resolveBrand` uses for `ws:`/`kit:` brand refs.
+ */
+export async function renderSceneHtml(
+  item: SceneItem,
+  brand: Brand,
+  fs: FilesystemLike = createLocalFs(process.cwd())
+): Promise<string> {
+  const template = await resolveSceneTemplate(item.template, { fs })
+  if (!template) {
     throw new Error(
-      `renderSceneHtml: unknown template "${item.template}" — supported: ` +
-        `${Object.keys(SCENE_TEMPLATES).join(", ")}. The full @canvakit/designkit ` +
-        "template registry is a follow-up; only the templates used by " +
-        "showreel.config.example.jsonc are wired here."
+      `renderSceneHtml: no scene template resolved for "${item.template}" ` +
+        "(see prior console.warn for the reason). Register it via " +
+        "SceneTemplateRegistry.register(), author it at the ws: path, or use a " +
+        "known builtin (builtin:hero-split, builtin:cta-card, …)."
     )
   }
-  return renderer(item, brand)
-}
-
-function renderHeroSplit(item: SceneItem, brand: Brand): string {
-  const accent = brand.tokens.accent ?? DEFAULT_ACCENT
-  const title = escapeHtml(textField(item.data, "title"))
-  const subtitle = escapeHtml(textField(item.data, "subtitle"))
-  return scenePage(
-    `<div class="hero-split">
-      <div class="hero-split__panel hero-split__panel--accent"><h1>${title}</h1></div>
-      <div class="hero-split__panel hero-split__panel--dark"><p>${subtitle}</p></div>
-    </div>`,
-    `
-      .hero-split { display: flex; width: 100%; height: 100%; }
-      .hero-split__panel { flex: 1; display: flex; align-items: center; justify-content: center; padding: 4vw; }
-      .hero-split__panel--accent { background: ${accent}; color: #ffffff; }
-      .hero-split__panel--dark { background: #0a0a0f; color: #e6e6f0; }
-      .hero-split h1 { font-size: 4vw; font-weight: 700; margin: 0; }
-      .hero-split p { font-size: 2vw; margin: 0; }
-    `,
-    brand
-  )
-}
-
-function renderCtaCard(item: SceneItem, brand: Brand): string {
-  const accent = brand.tokens.accent ?? DEFAULT_ACCENT
-  const title = escapeHtml(textField(item.data, "title"))
-  const cta = escapeHtml(textField(item.data, "cta"))
-  return scenePage(
-    `<div class="cta-card">
-      <div class="cta-card__box">
-        <h1>${title}</h1>
-        ${cta ? `<div class="cta-card__cta">${cta}</div>` : ""}
-      </div>
-    </div>`,
-    `
-      .cta-card { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: #0a0a0f; }
-      .cta-card__box { text-align: center; color: #ffffff; }
-      .cta-card h1 { font-size: 5vw; font-weight: 700; margin: 0 0 1.5vw; }
-      .cta-card__cta { display: inline-block; padding: 1vw 3vw; border-radius: 999px; background: ${accent}; font-size: 2vw; font-weight: 600; }
-    `,
-    brand
-  )
-}
-
-function scenePage(bodyHtml: string, extraCss: string, brand?: Brand): string {
-  return `<!doctype html>
-<html>
-  <head>
-    <meta charset="utf-8" />
-    ${renderFontsHead(brand?.fonts)}
-    <style>
-      * { box-sizing: border-box; }
-      html, body {
-        margin: 0;
-        padding: 0;
-        width: 100vw;
-        height: 100vh;
-        overflow: hidden;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      }
-      ${extraCss}
-    </style>
-  </head>
-  <body>${bodyHtml}</body>
-</html>`
-}
-
-/** Map a font-file extension to its `@font-face` `format()` hint. Unknown
- *  extensions return `null` — the face is emitted as a `<link>` instead
- *  (it's presumably a stylesheet URL, e.g. Google Fonts' `css2` endpoint). */
-function fontFaceFormat(href: string): string | null {
-  const clean = href.split(/[?#]/)[0] ?? href
-  const ext = clean.slice(clean.lastIndexOf(".") + 1).toLowerCase()
-  switch (ext) {
-    case "woff2":
-      return "woff2"
-    case "woff":
-      return "woff"
-    case "ttf":
-      return "truetype"
-    case "otf":
-      return "opentype"
-    default:
-      return null
-  }
-}
-
-/**
- * Render `brand.fonts` into `<head>` markup — parity with
- * `@canvakit/designkit`'s font handling: a face whose `href` is a `data:`
- * URI or points at a real font file becomes an inlined `@font-face`; a
- * face whose `href` points at a stylesheet (e.g. a Google Fonts URL — no
- * recognised font extension) becomes a `<link rel="stylesheet">`. A face
- * with no `href` at all is skipped — nothing to link, and the family name
- * alone doesn't make it renderable. Absent `brand.fonts`, this renders
- * nothing (unchanged behaviour).
- */
-function renderFontsHead(fonts: Brand["fonts"]): string {
-  if (!fonts || fonts.length === 0) return ""
-  const faceBlocks: string[] = []
-  const linkTags: string[] = []
-  for (const font of fonts) {
-    if (!font.href) continue
-    const isDataUri = font.href.startsWith("data:")
-    const format = isDataUri ? null : fontFaceFormat(font.href)
-    if (!isDataUri && !format) {
-      linkTags.push(`<link rel="stylesheet" href="${escapeHtml(font.href)}">`)
-      continue
-    }
-    const urlLiteral = `url('${cssEscape(font.href)}')`
-    const src = format ? `${urlLiteral} format('${format}')` : urlLiteral
-    const family = cssEscape(font.family)
-    const weights = font.weights && font.weights.length > 0 ? font.weights : [400]
-    for (const weight of weights) {
-      faceBlocks.push(
-        `@font-face { font-family: '${family}'; font-weight: ${weight}; ` +
-          `font-style: normal; font-display: swap; src: ${src}; }`
-      )
-    }
-  }
-  const styleBlock = faceBlocks.length > 0 ? `<style>${faceBlocks.join("\n")}</style>` : ""
-  return [...linkTags, styleBlock].filter(Boolean).join("\n    ")
-}
-
-function textField(data: Record<string, unknown>, key: string, fallback = ""): string {
-  const value = data[key]
-  return typeof value === "string" ? value : fallback
-}
-
-/**
- * Escape a value for safe interpolation inside a single-quoted CSS string
- * (font family or `url('…')`). Backslash-escapes the quote and backslash and
- * hex-escapes angle brackets + newlines so the value can never terminate the
- * enclosing `<style>` element (`</style>`) or break out of the CSS string —
- * unlike `escapeHtml`, which would corrupt legitimate `data:` font URIs.
- */
-function cssEscape(value: string): string {
-  return value.replace(/[\\'\n\r<>]/g, ch => {
-    switch (ch) {
-      case "\\":
-        return "\\\\"
-      case "'":
-        return "\\'"
-      case "\n":
-        return "\\A "
-      case "\r":
-        return "\\D "
-      case "<":
-        return "\\3C "
-      default:
-        return "\\3E "
-    }
-  })
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;")
+  return renderCanva(template, item.data, brand)
 }

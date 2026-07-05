@@ -12,6 +12,9 @@ export * from "./core/index.js"
 // Brand resolution — the showreel↔designkit seam.
 export * from "./brand/index.js"
 
+// Scene templates — a scene IS a canvakit-core canva.
+export * from "./templates/index.js"
+
 // Pipeline stages.
 export * from "./browser/index.js"
 export * from "./renderer/index.js"

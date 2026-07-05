@@ -54,6 +54,8 @@
     "prepublishOnly": "pnpm build"
   },
   "dependencies": {
+    "@agstudio/design-kit": "workspace:*",
+    "@canvakit/core": "workspace:*",
     "@canvakit/designkit": "workspace:*",
     "@canvakit/export": "workspace:*",
     "puppeteer-core": "^24.10.2",

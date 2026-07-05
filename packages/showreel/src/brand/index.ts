@@ -10,6 +10,7 @@
  */
 
 export { resolveBrand, type ResolveBrandContext } from "./resolve.js"
+export { createLocalFs } from "./node-fs.js"
 
 export {
   defaultRegistry,
