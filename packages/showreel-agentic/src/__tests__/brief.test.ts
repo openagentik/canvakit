@@ -65,6 +65,11 @@ describe("buildBrief", () => {
     expect(brief.prompt).toContain("/tmp/scene-intro/result.json")
   })
 
+  it("prompt calls out fontsEmbedded as part of the self-report", () => {
+    const brief = buildBrief(item, brand, { outPath: "/tmp/out.mp4", workdir: "/tmp" })
+    expect(brief.prompt).toContain("fontsEmbedded")
+  })
+
   it("prompt points at the scene-kit method instead of inlining it", () => {
     const brief = buildBrief(item, brand, { outPath: "/tmp/out.mp4", workdir: "/tmp" })
     const kitDir = resolveSceneKitDir()

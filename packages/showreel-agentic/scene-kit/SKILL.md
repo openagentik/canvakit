@@ -10,11 +10,21 @@ every scene, so follow it exactly rather than reinventing it.
 Write a single self-contained HTML file in your workdir. Premium typography,
 real layout, motion via CSS if it helps the concept land.
 
-**Embed fonts as base64/woff2 data-URIs — never `@import` or `<link>` a
-remote Google Fonts URL.** A scene that depends on network access to render
-isn't reproducible; the courier/system fonts already on the render box
-(`-apple-system, BlinkMacSystemFont, "Segoe UI"`) are a safe fallback if you
-don't want to embed a custom face.
+**HARD GATE — fonts must be offline-reproducible. Embed fonts as
+base64/woff2 data-URIs — never `@import` or `<link>` a remote Google Fonts
+URL, and never reference `fonts.googleapis.com` / `fonts.gstatic.com` (or
+any other remote host) from CSS `url(...)`.** A scene that depends on
+network access to render isn't reproducible; the system fonts already on
+the render box (`-apple-system, BlinkMacSystemFont, "Segoe UI"`) are a safe
+fallback if you don't want to embed a custom face.
+
+**Self-check before encoding (step 4): grep your HTML for `@import`,
+`http://`/`https://` inside a `<link>` or `url(...)` font reference, and
+`fonts.googleapis.com`/`fonts.gstatic.com`. If any match, embed that font
+as a base64 woff2 data-URI (or drop it for the system-font fallback) and
+re-render before moving on — do not encode a clip that still depends on a
+remote font.** Only after this check passes may you set `fontsEmbedded:
+true` in your `result.json` (step 5).
 
 ## 2. Render + look
 
@@ -58,7 +68,8 @@ filename `result.json`) shaped exactly like this:
   "rounds": 2,
   "defectsFixed": ["removed redundant brandmark", "added companion-orb motif"],
   "selfScore": 8,
-  "notes": "one-line summary of the final composition and why it works"
+  "notes": "one-line summary of the final composition and why it works",
+  "fontsEmbedded": true
 }
 ```
 
@@ -68,6 +79,10 @@ filename `result.json`) shaped exactly like this:
 - `selfScore` — your own honest 1–10 rating against the three critique
   questions above.
 - `notes` — one sentence, plain text.
+- `fontsEmbedded` — result of the step-1 HARD GATE self-check: `true` only if
+  your HTML has zero remote font references (grep came back clean, or you
+  embedded/removed everything it found). Report `false` honestly rather than
+  skip the field — the renderer only warns, it doesn't fail the render.
 
 This is what lets the pipeline surface scene quality without a human
 re-watching every clip — write it even when `selfScore` is low.

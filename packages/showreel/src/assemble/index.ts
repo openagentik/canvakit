@@ -33,6 +33,7 @@ import type {
   MeasuredTimelineItem,
   Music,
   Output,
+  TimelineItem,
 } from "../core/index.js"
 import type { CaptureResult } from "../browser/index.js"
 import { findChrome } from "../browser/index.js"
@@ -46,6 +47,8 @@ export interface AssembleInput {
   audio: AudioResult
   music: Music
   output: Output
+  /** the declared ShowreelConfig timeline — source of each scene's `data` (title/subtitle) and narration script text for the deck (measured/audio only carry timing). */
+  timeline: TimelineItem[]
 }
 
 export interface ShowreelArtifacts {
@@ -383,6 +386,7 @@ function toDataUri(path: string): string {
 
 function renderDeckPage(
   item: MeasuredTimelineItem,
+  sourceItem: TimelineItem | undefined,
   screenshotPath?: string,
   narration?: NarrationClip
 ): string {
@@ -390,14 +394,25 @@ function renderDeckPage(
   const image = screenshotPath
     ? `<img class="deck-page__shot" src="${toDataUri(screenshotPath)}" />`
     : ""
-  // KNOWN LIMITATION: AssembleInput only carries the synthesized narration
-  // clip (path + measured duration), not the original script text — that
-  // lives in ShowreelConfig, one stage upstream of this input.
-  const narrationHtml = narration
-    ? `<p class="deck-page__narration">narration: ${String(narration.durationMs)}ms audio clip</p>`
-    : ""
+
+  const title = sourceItem?.kind === "scene" ? sourceItem.data.title : undefined
+  const subtitle = sourceItem?.kind === "scene" ? sourceItem.data.subtitle : undefined
+  const heading = typeof title === "string" && title.length > 0 ? title : item.id
+  const subtitleHtml =
+    typeof subtitle === "string" && subtitle.length > 0
+      ? `<p class="deck-page__subtitle">${escapeHtml(subtitle)}</p>`
+      : ""
+
+  const narrationText = sourceItem?.narration
+  const narrationMeta = narration ? ` (${String(narration.durationMs)}ms audio clip)` : ""
+  const narrationHtml =
+    narrationText && narrationText.length > 0
+      ? `<p class="deck-page__narration">&ldquo;${escapeHtml(narrationText)}&rdquo;${escapeHtml(narrationMeta)}</p>`
+      : ""
+
   return `<section class="deck-page">
-    <h2>${escapeHtml(item.id)}</h2>
+    <h2>${escapeHtml(heading)}</h2>
+    ${subtitleHtml}
     <p class="deck-page__meta">${escapeHtml(item.kind)} — ${String(item.startMs)}ms–${String(item.endMs)}ms (${String(durationMs)}ms)</p>
     ${image}
     ${narrationHtml}
@@ -421,6 +436,7 @@ function renderDeckHtml(pages: string[]): string {
       .deck-page { padding: 24px; page-break-after: always; }
       .deck-page:last-child { page-break-after: auto; }
       .deck-page h2 { margin: 0 0 8px; }
+      .deck-page__subtitle { color: #33384a; margin: 0 0 12px; font-size: 14pt; }
       .deck-page__meta { color: #5b6170; margin: 0 0 16px; }
       .deck-page__shot { max-width: 100%; border: 1px solid #e2e4ee; border-radius: 8px; }
       .deck-page__narration { margin-top: 12px; font-style: italic; color: #333333; }
@@ -433,22 +449,31 @@ function renderDeckHtml(pages: string[]): string {
 </html>`
 }
 
-async function buildDeck(
+/**
+ * Build the deck's HTML — a cover plus one page per measured item, enriched
+ * with each scene's `data` (title/subtitle) and its narration script text
+ * (sourced from the declared `timeline`, since `measured`/`audio` only carry
+ * timing). Pure and exported so tests can assert on the markup directly,
+ * without needing Chrome to export a PDF.
+ */
+export function buildDeckHtml(
   measured: MeasuredTimeline,
   captures: CaptureResult[],
   audio: AudioResult,
-  deckPath: string
-): Promise<void> {
+  timeline: TimelineItem[]
+): string {
   const captureById = new Map<string, CaptureResult>()
   for (const capture of captures) {
     for (const item of capture.timeline) captureById.set(item.id, capture)
   }
   const narrationById = new Map(audio.narration.map(clip => [clip.id, clip]))
+  const timelineById = new Map(timeline.map(item => [item.id, item]))
   const screenshotCursor = new Map<CaptureResult, number>()
 
   const pages: string[] = []
   for (const item of measured) {
     const narration = narrationById.get(item.id)
+    const sourceItem = timelineById.get(item.id)
     if (item.kind === "capture") {
       const capture = captureById.get(item.id)
       let screenshotPath: string | undefined
@@ -457,13 +482,23 @@ async function buildDeck(
         screenshotPath = capture.screenshots[cursor]
         if (screenshotPath) screenshotCursor.set(capture, cursor + 1)
       }
-      pages.push(renderDeckPage(item, screenshotPath, narration))
+      pages.push(renderDeckPage(item, sourceItem, screenshotPath, narration))
     } else {
-      pages.push(renderDeckPage(item, undefined, narration))
+      pages.push(renderDeckPage(item, sourceItem, undefined, narration))
     }
   }
 
-  const html = renderDeckHtml(pages)
+  return renderDeckHtml(pages)
+}
+
+async function buildDeck(
+  measured: MeasuredTimeline,
+  captures: CaptureResult[],
+  audio: AudioResult,
+  timeline: TimelineItem[],
+  deckPath: string
+): Promise<void> {
+  const html = buildDeckHtml(measured, captures, audio, timeline)
 
   try {
     const chromePath = findChrome() ?? undefined
@@ -490,7 +525,7 @@ async function buildDeck(
  * export the deck PDF.
  */
 export async function assemble(input: AssembleInput): Promise<ShowreelArtifacts> {
-  const { measured, captures, scenes, audio, music, output } = input
+  const { measured, captures, scenes, audio, music, output, timeline } = input
 
   const outDir = resolve(process.cwd(), output.dir)
   mkdirSync(outDir, { recursive: true })
@@ -516,7 +551,7 @@ export async function assemble(input: AssembleInput): Promise<ShowreelArtifacts>
   await muxFinal(silentVideoPath, audioMixPath, videoPath)
 
   const deckPath = join(outDir, output.deck)
-  await buildDeck(measured, captures, audio, deckPath)
+  await buildDeck(measured, captures, audio, timeline, deckPath)
 
   return { videoPath, deckPath }
 }

@@ -85,10 +85,10 @@ program
   .addOption(
     new Option(
       "--renderer <kind>",
-      "scene VisualRenderer for --render: html-still (cheap, baked templates) or agentic (a real agentproto agent authors/screenshots/critiques/iterates each scene)"
+      "scene VisualRenderer for --render: agentic (default — a real agentproto agent authors/screenshots/critiques/iterates each scene; needs the agentproto daemon) or html-still (cheap, baked templates, no daemon — the offline fallback)"
     )
       .choices(["html-still", "agentic"])
-      .default("html-still")
+      .default("agentic")
   )
   .action(async (config: string, opts: { render: boolean; renderer: ShowreelRenderer }) => {
     const code = await runShowreel(config, { render: opts.render, renderer: opts.renderer })

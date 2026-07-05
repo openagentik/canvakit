@@ -29,6 +29,8 @@ const SceneResultSchema = z.object({
   defectsFixed: z.array(z.string()),
   selfScore: z.number().min(1).max(10),
   notes: z.string(),
+  /** step-1 HARD GATE self-check result — absent from older agents, non-fatal either way. */
+  fontsEmbedded: z.boolean().optional(),
 })
 export type SceneKitResult = z.infer<typeof SceneResultSchema>
 
@@ -133,6 +135,12 @@ function logSceneKitResult(sceneId: string, resultPath: string): void {
     `agenticVisualRenderer: scene "${sceneId}" self-report — rounds=${String(result.data.rounds)} ` +
       `selfScore=${String(result.data.selfScore)}/10 — ${result.data.notes}`
   )
+
+  if (result.data.fontsEmbedded === false) {
+    console.warn(
+      `agenticVisualRenderer: scene "${sceneId}" shipped remote fonts — not offline-reproducible.`
+    )
+  }
 }
 
 /** Light ffprobe spawn — returns null (never throws) if it can't measure. */

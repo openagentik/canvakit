@@ -149,6 +149,120 @@ describe("agenticVisualRenderer (fake agent loop)", () => {
     }
   })
 
+  it("warns when result.json reports fontsEmbedded: false", async () => {
+    baseDir = mkdtempSync(join(tmpdir(), "showreel-agentic-test-"))
+    const remoteFontAgent: SceneAgent = {
+      async run(brief: SceneBrief): Promise<SceneAgentResult> {
+        await writeStubClip(brief.outPath, brief.durationMs)
+        writeFileSync(
+          brief.resultPath,
+          JSON.stringify({
+            rounds: 1,
+            defectsFixed: [],
+            selfScore: 6,
+            notes: "shipped with a remote Google Font",
+            fontsEmbedded: false,
+          })
+        )
+        return { sessionId: "fake-session-remote-font" }
+      },
+    }
+    const renderer = agenticVisualRenderer({ agent: remoteFontAgent, baseDir })
+
+    const brand: Brand = { tokens: {} }
+    const item: SceneItem = {
+      kind: "scene",
+      id: "remote-font",
+      template: "hero-split",
+      data: {},
+      duration: 1000,
+    }
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+    try {
+      await renderer.renderScene(item, brand)
+      const warned = warnSpy.mock.calls.map(call => call.join(" ")).join("\n")
+      expect(warned).toContain('scene "remote-font" shipped remote fonts')
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
+  it("does not warn when result.json reports fontsEmbedded: true", async () => {
+    baseDir = mkdtempSync(join(tmpdir(), "showreel-agentic-test-"))
+    const embeddedFontAgent: SceneAgent = {
+      async run(brief: SceneBrief): Promise<SceneAgentResult> {
+        await writeStubClip(brief.outPath, brief.durationMs)
+        writeFileSync(
+          brief.resultPath,
+          JSON.stringify({
+            rounds: 1,
+            defectsFixed: [],
+            selfScore: 9,
+            notes: "clean, all fonts embedded",
+            fontsEmbedded: true,
+          })
+        )
+        return { sessionId: "fake-session-embedded-font" }
+      },
+    }
+    const renderer = agenticVisualRenderer({ agent: embeddedFontAgent, baseDir })
+
+    const brand: Brand = { tokens: {} }
+    const item: SceneItem = {
+      kind: "scene",
+      id: "embedded-font",
+      template: "hero-split",
+      data: {},
+      duration: 1000,
+    }
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+    try {
+      await renderer.renderScene(item, brand)
+      expect(warnSpy).not.toHaveBeenCalled()
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
+  it("does not warn when fontsEmbedded is absent (older agent, non-fatal)", async () => {
+    baseDir = mkdtempSync(join(tmpdir(), "showreel-agentic-test-"))
+    const legacyAgent: SceneAgent = {
+      async run(brief: SceneBrief): Promise<SceneAgentResult> {
+        await writeStubClip(brief.outPath, brief.durationMs)
+        writeFileSync(
+          brief.resultPath,
+          JSON.stringify({
+            rounds: 1,
+            defectsFixed: [],
+            selfScore: 7,
+            notes: "predates the fontsEmbedded field",
+          })
+        )
+        return { sessionId: "fake-session-legacy" }
+      },
+    }
+    const renderer = agenticVisualRenderer({ agent: legacyAgent, baseDir })
+
+    const brand: Brand = { tokens: {} }
+    const item: SceneItem = {
+      kind: "scene",
+      id: "legacy",
+      template: "hero-split",
+      data: {},
+      duration: 1000,
+    }
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+    try {
+      await renderer.renderScene(item, brand)
+      expect(warnSpy).not.toHaveBeenCalled()
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
   it("does not fail the render when result.json is absent", async () => {
     baseDir = mkdtempSync(join(tmpdir(), "showreel-agentic-test-"))
     const fake = new FakeSceneAgent()

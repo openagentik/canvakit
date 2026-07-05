@@ -139,6 +139,7 @@ export async function runShowreelWith(
     audio,
     music: cfg.music,
     output: cfg.output,
+    timeline: cfg.timeline,
   }
   return deps.assemble(input)
 }

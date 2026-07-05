@@ -75,12 +75,12 @@ describe("canvakit showreel --renderer", () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  it('defaults to the html-still path (runShowreel, not runShowreelWith)', async () => {
+  it('defaults to the agentic path (runShowreelWith, not runShowreel) when no --renderer is given', async () => {
     const code = await runShowreel(configPath, { render: true })
 
     expect(code).toBe(0)
-    expect(runShowreelDefaultMock).toHaveBeenCalledTimes(1)
-    expect(runShowreelWithMock).not.toHaveBeenCalled()
+    expect(runShowreelDefaultMock).not.toHaveBeenCalled()
+    expect(runShowreelWithMock).toHaveBeenCalledTimes(1)
   })
 
   it('"agentic" selects runShowreelWith, composed with agenticVisualRenderer({ maxRounds: 2 })', async () => {
@@ -106,5 +106,13 @@ describe("canvakit showreel --renderer", () => {
     expect(agenticVisualRendererMock).toHaveBeenCalledWith({ maxRounds: 2 })
     expect(fakeRenderScene).toHaveBeenCalledWith(item, brand)
     expect(result.clipPaths).toEqual([fakeClip.clipPath])
+  })
+
+  it('"html-still" selects runShowreel (runShowreelWith untouched) — the explicit offline fallback', async () => {
+    const code = await runShowreel(configPath, { render: true, renderer: "html-still" })
+
+    expect(code).toBe(0)
+    expect(runShowreelDefaultMock).toHaveBeenCalledTimes(1)
+    expect(runShowreelWithMock).not.toHaveBeenCalled()
   })
 })

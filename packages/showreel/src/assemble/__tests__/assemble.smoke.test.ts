@@ -19,7 +19,7 @@ import { join } from "node:path"
 
 import { describe, expect, it } from "vitest"
 
-import type { MeasuredTimeline, Music, Output } from "../../core/index.js"
+import type { MeasuredTimeline, Music, Output, TimelineItem } from "../../core/index.js"
 import type { CaptureResult } from "../../browser/index.js"
 import { findChrome } from "../../browser/index.js"
 import type { SceneResult } from "../../scenes/index.js"
@@ -136,6 +136,24 @@ describe.skipIf(!ffmpegAvailable)("assemble (smoke)", () => {
       { id: "demo", kind: "capture", startMs: 3000, endMs: 6000 },
     ]
 
+    const timeline: TimelineItem[] = [
+      {
+        kind: "scene",
+        id: "intro",
+        template: "hero-split",
+        data: { title: "Naia", subtitle: "Your relational AI companion" },
+        duration: 3000,
+        narration: "Meet Naia.",
+      },
+      {
+        kind: "capture",
+        id: "demo",
+        record: { fps: 30, maxDuration: 20000 },
+        steps: [{ action: "waitFor", selector: "body", timeout: 15000 }],
+        narration: "Here she is, live.",
+      },
+    ]
+
     const scenes: SceneResult[] = [
       {
         timeline: [{ id: "intro", kind: "scene", startMs: 0, endMs: 3000 }],
@@ -169,7 +187,7 @@ describe.skipIf(!ffmpegAvailable)("assemble (smoke)", () => {
       seed: 42,
     }
 
-    const artifacts = await assemble({ measured, captures, scenes, audio, music, output })
+    const artifacts = await assemble({ measured, captures, scenes, audio, music, output, timeline })
 
     // ── video: real v+a streams, duration around the 6s timeline ──────
     expect(existsSync(artifacts.videoPath)).toBe(true)

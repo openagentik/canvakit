@@ -123,7 +123,7 @@ render, iterating, and the exact-duration encode recipe in
 ${join(kitDir, "encode.md")}.
 
 Write the final clip to EXACTLY this path: ${outPath}
-Write your scene-kit self-report to EXACTLY this path: ${resultPath}
+Write your scene-kit self-report (including \`fontsEmbedded\`) to EXACTLY this path: ${resultPath}
 maxRounds: ${maxRounds}`
 }
 

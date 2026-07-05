@@ -157,5 +157,6 @@ describe("runShowreelWith", () => {
     expect(input.scenes).toHaveLength(2)
     expect(input.output).toEqual(CONFIG.output)
     expect(input.music).toEqual(CONFIG.music)
+    expect(input.timeline).toEqual(CONFIG.timeline)
   })
 })

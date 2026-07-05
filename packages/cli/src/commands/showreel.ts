@@ -176,7 +176,12 @@ export async function runShowreel(
   }
 
   try {
-    if (opts.renderer === "agentic") {
+    if (opts.renderer === "html-still") {
+      const artifacts = await renderShowreelDefault(config)
+      console.log(chalk.bold("\nvideoPath:"), artifacts.videoPath)
+      console.log(chalk.bold("deckPath:"), artifacts.deckPath)
+      return 0
+    } else {
       const sceneTimings: SceneTiming[] = []
       let capturedInput: AssembleInput | null = null
 
@@ -211,11 +216,6 @@ export async function runShowreel(
       if (capturedInput) reportSyncAndCapture(capturedInput, artifacts.videoPath)
       return 0
     }
-
-    const artifacts = await renderShowreelDefault(config)
-    console.log(chalk.bold("\nvideoPath:"), artifacts.videoPath)
-    console.log(chalk.bold("deckPath:"), artifacts.deckPath)
-    return 0
   } catch (err) {
     console.error(
       chalk.red("canvakit showreel: render failed:"),
@@ -256,8 +256,15 @@ function reportSceneConcurrency(timings: SceneTiming[]): void {
   }
 }
 
-/** ffprobe a media file's container duration, in ms. */
-function ffprobeDurationMs(path: string): number {
+/** Raised by `ffprobeDurationMs`/`probeVolumeDb` when the underlying spawn fails or exits non-zero. */
+export class ProbeError extends Error {}
+
+/**
+ * ffprobe a media file's container duration, in ms. Checks `spawnSync`'s
+ * `error` and exit `status` before parsing stdout — a missing/failing
+ * ffprobe binary otherwise surfaces as a silent `NaN` duration downstream.
+ */
+export function ffprobeDurationMs(path: string): number {
   const out = spawnSync("ffprobe", [
     "-v",
     "error",
@@ -267,11 +274,28 @@ function ffprobeDurationMs(path: string): number {
     "default=noprint_wrappers=1:nokey=1",
     path,
   ], { encoding: "utf8" })
-  return Math.round(Number.parseFloat(out.stdout.trim()) * 1000)
+  if (out.error) {
+    throw new ProbeError(`ffprobe not available or failed to start: ${out.error.message}`)
+  }
+  if (out.status !== 0) {
+    throw new ProbeError(
+      `ffprobe exited ${String(out.status)}: ${out.stderr.trim() || "(no stderr)"}`
+    )
+  }
+  const seconds = Number.parseFloat(out.stdout.trim())
+  if (!Number.isFinite(seconds)) {
+    throw new ProbeError(`ffprobe produced unparsable duration output: "${out.stdout.trim()}"`)
+  }
+  return Math.round(seconds * 1000)
 }
 
-/** ffmpeg `volumedetect` over a short window — mean/max dB, to tell speech from silence. */
-function probeVolumeDb(videoPath: string, startMs: number, windowMs: number): { meanDb: number; maxDb: number } {
+/**
+ * ffmpeg `volumedetect` over a short window — mean/max dB, to tell speech
+ * from silence. Same spawn-failure guard as `ffprobeDurationMs`; a missing
+ * mean/max line in stderr (ffmpeg ran fine but reported nothing) still
+ * falls back to `-Infinity`, which is a legitimate "silent" reading.
+ */
+export function probeVolumeDb(videoPath: string, startMs: number, windowMs: number): { meanDb: number; maxDb: number } {
   const out = spawnSync(
     "ffmpeg",
     [
@@ -289,12 +313,26 @@ function probeVolumeDb(videoPath: string, startMs: number, windowMs: number): { 
     ],
     { encoding: "utf8" }
   )
+  if (out.error) {
+    throw new ProbeError(`ffmpeg not available or failed to start: ${out.error.message}`)
+  }
+  if (out.status !== 0) {
+    throw new ProbeError(
+      `ffmpeg exited ${String(out.status)}: ${out.stderr.trim().slice(-500) || "(no stderr)"}`
+    )
+  }
   const mean = /mean_volume:\s*(-?\d+(?:\.\d+)?) dB/.exec(out.stderr)
   const max = /max_volume:\s*(-?\d+(?:\.\d+)?) dB/.exec(out.stderr)
   return {
     meanDb: mean ? Number.parseFloat(mean[1] ?? "-Infinity") : Number.NEGATIVE_INFINITY,
     maxDb: max ? Number.parseFloat(max[1] ?? "-Infinity") : Number.NEGATIVE_INFINITY,
   }
+}
+
+/** `Math.max` of every measured item's `endMs`, guarding the empty-timeline case (would be `-Infinity`). */
+export function computeMasterTotalMs(measured: AssembleInput["measured"]): number | null {
+  if (measured.length === 0) return null
+  return Math.max(...measured.map(item => item.endMs))
 }
 
 /**
@@ -315,12 +353,19 @@ function reportSyncAndCapture(input: AssembleInput, videoPath: string): void {
         `  id=${clip.id}  measuredStartMs=${String(slot?.startMs)}  ` +
           `narrationPlacedAtMs=${String(clip.startMs)}  equal=${String(equal)}`
       )
-      const { meanDb, maxDb } = probeVolumeDb(videoPath, clip.startMs, 300)
-      console.log(
-        `    non-silence probe @${String(clip.startMs)}ms (300ms window): ` +
-          `mean=${meanDb.toFixed(1)}dB max=${maxDb.toFixed(1)}dB ` +
-          `${maxDb > -50 ? "(non-silent)" : "(SILENT — drift?)"}`
-      )
+      try {
+        const { meanDb, maxDb } = probeVolumeDb(videoPath, clip.startMs, 300)
+        console.log(
+          `    non-silence probe @${String(clip.startMs)}ms (300ms window): ` +
+            `mean=${meanDb.toFixed(1)}dB max=${maxDb.toFixed(1)}dB ` +
+            `${maxDb > -50 ? "(non-silent)" : "(SILENT — drift?)"}`
+        )
+      } catch (err) {
+        console.log(
+          `    non-silence probe @${String(clip.startMs)}ms: ` +
+            chalk.yellow(err instanceof Error ? err.message : String(err))
+        )
+      }
     }
   }
 
@@ -332,10 +377,22 @@ function reportSyncAndCapture(input: AssembleInput, videoPath: string): void {
     }
   }
 
-  const masterTotalMs = Math.max(...input.measured.map(item => item.endMs))
-  const videoDurationMs = ffprobeDurationMs(videoPath)
   console.log(chalk.bold("\nfinal duration check:"))
+  const masterTotalMs = computeMasterTotalMs(input.measured)
+  if (masterTotalMs === null) {
+    console.log(chalk.yellow("  no measured items on the master timeline — nothing to check"))
+    return
+  }
+
+  let videoDurationLabel: string
+  try {
+    videoDurationLabel = `${String(ffprobeDurationMs(videoPath))}ms`
+  } catch (err) {
+    videoDurationLabel = chalk.yellow(
+      `unavailable — ${err instanceof Error ? err.message : String(err)}`
+    )
+  }
   console.log(
-    `  master-timeline total=${String(masterTotalMs)}ms  final mp4 duration=${String(videoDurationMs)}ms`
+    `  master-timeline total=${String(masterTotalMs)}ms  final mp4 duration=${videoDurationLabel}`
   )
 }
