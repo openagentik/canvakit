@@ -36,6 +36,14 @@ export interface ResolveSceneAgentOptions {
   daemonUrl?: string
   /** Adapter slug passed to the session spawn. Default "claude-code". */
   adapter?: string
+  /**
+   * Adapter mode id passed to the session spawn — e.g. the `claude-sdk`
+   * gateway presets `"moonshot"` / `"openrouter"` (route a Kimi/GLM/DeepSeek
+   * model through an Anthropic-compatible gateway), or `"native"`. Omitted
+   * from the spawn when unset, so the daemon applies the adapter's own
+   * default mode (unchanged behaviour for the `claude-code` default).
+   */
+  mode?: string
   /** Model id passed to the session spawn. Default "claude-sonnet-5". */
   model?: string
   /** Reasoning effort passed to the session spawn. Default "high". */
@@ -102,6 +110,7 @@ const RuntimeMetaSchema = z.object({ token: z.string().min(1) })
 export function agentprotoSceneAgent(opts: ResolveSceneAgentOptions = {}): SceneAgent {
   const daemonUrl = opts.daemonUrl ?? DEFAULT_DAEMON_URL
   const adapter = opts.adapter ?? DEFAULT_ADAPTER
+  const mode = opts.mode
   const model = opts.model ?? DEFAULT_MODEL
   const effort = opts.effort ?? DEFAULT_EFFORT
   const pollIntervalMs = opts.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS
@@ -110,7 +119,7 @@ export function agentprotoSceneAgent(opts: ResolveSceneAgentOptions = {}): Scene
   return {
     async run(brief: SceneBrief): Promise<SceneAgentResult> {
       const token = readDaemonToken(daemonUrl)
-      const sessionId = await startSession(daemonUrl, token, brief, adapter, model, effort)
+      const sessionId = await startSession(daemonUrl, token, brief, adapter, model, effort, mode)
       await waitForCompletion(daemonUrl, sessionId, pollIntervalMs, timeoutMs)
       return { sessionId }
     },
@@ -149,7 +158,8 @@ async function startSession(
   brief: SceneBrief,
   adapter: string,
   model: string,
-  effort: string
+  effort: string,
+  mode?: string
 ): Promise<string> {
   let response: Response
   try {
@@ -161,6 +171,7 @@ async function startSession(
       },
       body: JSON.stringify({
         adapter,
+        ...(mode ? { mode } : {}),
         model,
         effort,
         cwd: brief.workdir,

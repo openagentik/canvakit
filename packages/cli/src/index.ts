@@ -171,6 +171,22 @@ program
     "--cache-dir <dir>",
     "override the scene render cache directory (default: .canvakit/scene-cache)"
   )
+  .option(
+    "--adapter <slug>",
+    "agentic renderer: agent CLI adapter for the scene-authoring session (default: claude-code; e.g. claude-sdk to route a gateway model)"
+  )
+  .option(
+    "--mode <id>",
+    "agentic renderer: adapter mode — e.g. claude-sdk gateway presets \"moonshot\"/\"openrouter\" to drive Kimi/GLM/DeepSeek through an Anthropic-compatible gateway"
+  )
+  .option(
+    "--model <id>",
+    "agentic renderer: model id for the scene-authoring session (default: claude-sonnet-5; e.g. moonshotai/kimi-k2 with --adapter claude-sdk --mode openrouter)"
+  )
+  .option(
+    "--effort <level>",
+    "agentic renderer: reasoning effort for the scene-authoring session (default: high)"
+  )
   .action(
     async (
       config: string,
@@ -179,6 +195,10 @@ program
         renderer: ShowreelRenderer
         cache: boolean
         cacheDir?: string
+        adapter?: string
+        mode?: string
+        model?: string
+        effort?: string
       }
     ) => {
       const code = await runShowreel(config, {
@@ -186,6 +206,10 @@ program
         renderer: opts.renderer,
         cache: opts.cache,
         cacheDir: opts.cacheDir,
+        adapter: opts.adapter,
+        mode: opts.mode,
+        model: opts.model,
+        effort: opts.effort,
       })
       process.exit(code)
     }

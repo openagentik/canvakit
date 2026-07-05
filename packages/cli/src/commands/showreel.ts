@@ -95,6 +95,14 @@ export async function runShowreel(
     renderer?: ShowreelRenderer
     cache?: boolean
     cacheDir?: string
+    /** agentic-only: adapter slug for the scene-authoring session (default claude-code). */
+    adapter?: string
+    /** agentic-only: adapter mode — e.g. claude-sdk gateway presets "moonshot"/"openrouter". */
+    mode?: string
+    /** agentic-only: model id (e.g. "moonshotai/kimi-k2" through the openrouter gateway). */
+    model?: string
+    /** agentic-only: reasoning effort passed to the scene-authoring session. */
+    effort?: string
   } = {}
 ): Promise<number> {
   const abs = path.resolve(process.cwd(), configPath)
@@ -193,6 +201,14 @@ export async function runShowreel(
       : "off (--no-cache)"
   )
 
+  if (opts.renderer !== "html-still") {
+    console.log(
+      chalk.bold("agent:"),
+      `${opts.adapter ?? "claude-code"}${opts.mode ? `/${opts.mode}` : ""}` +
+        ` model=${opts.model ?? "claude-sonnet-5"} effort=${opts.effort ?? "high"}`
+    )
+  }
+
   try {
     if (opts.renderer === "html-still") {
       const artifacts = await runShowreelWith(
@@ -231,11 +247,23 @@ export async function runShowreel(
             const item = items[0]
             const startedAtMs = performance.now()
             const result = await renderScenesWith(
-              cachingVisualRenderer(agenticVisualRenderer({ maxRounds: 2 }), {
-                enabled: cacheEnabled,
-                dir: opts.cacheDir,
-                salt: "agentic:maxRounds=2:v1",
-              }),
+              cachingVisualRenderer(
+                agenticVisualRenderer({
+                  maxRounds: 2,
+                  ...(opts.adapter ? { adapter: opts.adapter } : {}),
+                  ...(opts.mode ? { mode: opts.mode } : {}),
+                  ...(opts.model ? { model: opts.model } : {}),
+                  ...(opts.effort ? { effort: opts.effort } : {}),
+                }),
+                {
+                  enabled: cacheEnabled,
+                  dir: opts.cacheDir,
+                  // Model/adapter/mode change the produced pixels, so they must
+                  // salt the content-addressed cache key — otherwise a kimi
+                  // render would be served from a sonnet render's cache entry.
+                  salt: `agentic:maxRounds=2:${opts.adapter ?? "claude-code"}:${opts.mode ?? "-"}:${opts.model ?? "claude-sonnet-5"}:v1`,
+                }
+              ),
               items,
               brand,
               startOffsetMs
