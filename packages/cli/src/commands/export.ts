@@ -1,0 +1,193 @@
+/**
+ * `canvakit export` — render a canvakit template and write a downloadable
+ * artifact (pdf / png / html / html-zip / text).
+ *
+ * Mirrors `canvakit render`'s source resolution (local disk for file/query,
+ * `--context` fixtures for tool/static, `--var` overrides) and adds the export
+ * layer from `@canvakit/export`. The template's `medium` / `page` frontmatter
+ * supply the default format + geometry (a `medium: document` template exports a
+ * paginated PDF without restating it).
+ *
+ * `--plain` bypasses the `document` cover + Table-of-Contents assembly and
+ * renders a single-pass paginated PDF instead — page geometry (A4, margins) is
+ * kept, the generated cover/contents pages are dropped. Handy for résumés,
+ * one-pagers, and any short document that shouldn't carry a contents page.
+ *
+ * `--data <path>` overrides the path of the template's first `file` source —
+ * a light way to point one template at different data sets (e.g. EN vs FR).
+ */
+
+import { promises as fs } from "node:fs"
+import * as path from "node:path"
+import chalk from "chalk"
+import { registerTool, _clearToolRegistry } from "@canvakit/core"
+import { exportCanvas, type ExportFormat } from "@canvakit/export"
+import { createLocalFs } from "../local-fs.js"
+
+const BINARY_FORMATS: ReadonlySet<string> = new Set(["pdf", "png", "html-zip"])
+const KNOWN_FORMATS: ReadonlySet<string> = new Set([
+  "pdf",
+  "png",
+  "html",
+  "html-zip",
+  "text",
+])
+
+export interface ExportOptions {
+  vars: string[]
+  context?: string
+  output?: string
+  format?: string
+  data?: string
+  plain?: boolean
+  cwd?: string
+}
+
+export async function runExport(
+  templatePath: string,
+  options: ExportOptions
+): Promise<number> {
+  const cwd = options.cwd ?? process.cwd()
+  const absTemplate = path.resolve(cwd, templatePath)
+
+  let templateRaw: string
+  try {
+    templateRaw = await fs.readFile(absTemplate, "utf-8")
+  } catch (err) {
+    console.error(
+      chalk.red(`canvakit export: cannot read template ${absTemplate}:`),
+      err instanceof Error ? err.message : err
+    )
+    return 1
+  }
+
+  // `--data path` swaps the first `file` source's `path:` in the frontmatter.
+  if (options.data) {
+    const pathRe = /(\n[ \t]*path:[ \t]*)(["']?)[^"'\n]+\2/
+    if (!pathRe.test(templateRaw)) {
+      console.error(
+        chalk.yellow(
+          `canvakit export: --data given but no file source \`path:\` found to override`
+        )
+      )
+    } else {
+      templateRaw = templateRaw.replace(pathRe, `$1"${options.data}"`)
+    }
+  }
+
+  const format = resolveFormat(options.format, options.output)
+  if (!KNOWN_FORMATS.has(format)) {
+    console.error(
+      chalk.red(
+        `canvakit export: unknown --format "${format}" (expected: ${[...KNOWN_FORMATS].join(", ")})`
+      )
+    )
+    return 1
+  }
+  if (BINARY_FORMATS.has(format) && !options.output) {
+    console.error(
+      chalk.red(`canvakit export: --output is required for --format ${format}`)
+    )
+    return 1
+  }
+
+  // `--var key=value` — JSON-parsed when possible, else string.
+  const variables: Record<string, unknown> = {}
+  for (const pair of options.vars) {
+    const eq = pair.indexOf("=")
+    if (eq < 0) {
+      console.error(
+        chalk.yellow(`skipping malformed --var "${pair}" (expected key=value)`)
+      )
+      continue
+    }
+    variables[pair.slice(0, eq)] = parseMaybeJson(pair.slice(eq + 1))
+  }
+
+  // `--context data.json` registers a flat tool resolver per top-level key.
+  _clearToolRegistry()
+  if (options.context) {
+    let context: unknown
+    try {
+      context = JSON.parse(
+        await fs.readFile(path.resolve(cwd, options.context), "utf-8")
+      )
+    } catch (err) {
+      console.error(
+        chalk.red(`canvakit export: cannot read/parse --context ${options.context}:`),
+        err instanceof Error ? err.message : err
+      )
+      return 1
+    }
+    if (context && typeof context === "object" && !Array.isArray(context)) {
+      for (const [ref, value] of Object.entries(
+        context as Record<string, unknown>
+      )) {
+        registerTool(ref, async () => value)
+      }
+    }
+  }
+
+  const filesystem = createLocalFs(cwd)
+  // `--plain` opts out of the document cover/TOC assembly by rendering under the
+  // `web` medium (single-pass renderer); the A4 `page` geometry from frontmatter
+  // still flows through as `pageSpec`, so the paginated size is preserved.
+  const res = await exportCanvas(
+    {
+      template: templateRaw,
+      templatePath: path.relative(cwd, absTemplate),
+      filesystem,
+      variables,
+    },
+    {
+      format: format as ExportFormat,
+      ...(options.plain ? { medium: "web" as const } : {}),
+    }
+  )
+
+  for (const warning of res.warnings ?? []) {
+    console.error(chalk.yellow(`warning: ${warning}`))
+  }
+  for (const [name, status] of Object.entries(res.statuses ?? {})) {
+    if (status.status === "ok") continue
+    const color = status.status === "missing" ? chalk.yellow : chalk.red
+    console.error(color(`  [${status.status}] ${name}: ${status.reason}`))
+  }
+
+  if (options.output) {
+    const outPath = path.resolve(cwd, options.output)
+    await fs.mkdir(path.dirname(outPath), { recursive: true })
+    await fs.writeFile(outPath, res.bytes)
+    console.error(
+      chalk.green(`wrote ${outPath} (${format}, ${res.bytes.length} bytes)`)
+    )
+  } else {
+    process.stdout.write(res.bytes)
+  }
+
+  const hasError = Object.values(res.statuses ?? {}).some(
+    s => s.status === "error"
+  )
+  return hasError ? 2 : 0
+}
+
+/** Format precedence: explicit --format > output extension > pdf. */
+function resolveFormat(format: string | undefined, output?: string): string {
+  if (format) return format
+  if (output) {
+    const ext = path.extname(output).slice(1).toLowerCase()
+    if (ext === "zip") return "html-zip"
+    if (ext === "htm" || ext === "html") return "html"
+    if (ext === "txt" || ext === "md") return "text"
+    if (ext) return ext
+  }
+  return "pdf"
+}
+
+function parseMaybeJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw)
+  } catch {
+    return raw
+  }
+}

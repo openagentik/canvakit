@@ -7,7 +7,9 @@
 
 import { Command, Option } from "commander"
 import { runDesignList } from "./commands/design.js"
+import { runExport } from "./commands/export.js"
 import { runInit } from "./commands/init.js"
+import { runMcp } from "./commands/mcp.js"
 import { runRender } from "./commands/render.js"
 import { runSceneInit, runSceneList, runSceneValidate } from "./commands/scene.js"
 import { runShowreel } from "./commands/showreel.js"
@@ -55,6 +57,75 @@ program
       process.exit(code)
     }
   )
+
+program
+  .command("export <template>")
+  .description(
+    "Render a canvakit template and write an artifact (pdf / png / html / html-zip / text)."
+  )
+  .option(
+    "-o, --output <file>",
+    "write the artifact to this file (required for pdf / png / html-zip)"
+  )
+  .option(
+    "-f, --format <format>",
+    "pdf | png | html | html-zip | text (default: inferred from --output, else pdf)"
+  )
+  .option(
+    "-v, --var <key=value>",
+    "set a variable override (repeatable)",
+    (v, acc: string[]) => [...acc, v],
+    [] as string[]
+  )
+  .option(
+    "-c, --context <file>",
+    "JSON file of tool-ref → value fixtures used to satisfy kind: tool sources"
+  )
+  .option(
+    "--data <path>",
+    "override the path of the template's first file source (e.g. swap data set / language)"
+  )
+  .option(
+    "--plain",
+    "skip the document cover + table-of-contents assembly; keep A4 geometry (single-pass PDF)"
+  )
+  .action(
+    async (
+      template: string,
+      opts: {
+        var: string[]
+        context?: string
+        output?: string
+        format?: string
+        data?: string
+        plain?: boolean
+      }
+    ) => {
+      const code = await runExport(template, {
+        vars: opts.var,
+        context: opts.context,
+        output: opts.output,
+        format: opts.format,
+        data: opts.data,
+        plain: opts.plain,
+      })
+      process.exit(code)
+    }
+  )
+
+program
+  .command("mcp")
+  .description(
+    "Serve canvakit as an MCP server over stdio (tools: render_template, export_artifact, validate_template)."
+  )
+  .option(
+    "--root <dir>",
+    "base directory for templates + file sources (default: $CANVAKIT_MCP_ROOT or cwd)"
+  )
+  .action(async (opts: { root?: string }) => {
+    const code = await runMcp({ root: opts.root })
+    process.exit(code)
+  })
 
 program
   .command("validate <template>")

@@ -43,10 +43,13 @@
   "license": "MIT",
   "dependencies": {
     "@canvakit/core": "workspace:*",
+    "@canvakit/export": "workspace:*",
     "@canvakit/showreel": "workspace:*",
     "@canvakit/showreel-agentic": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.29.0",
     "chalk": "^5.6.2",
-    "commander": "^14.0.3"
+    "commander": "^14.0.3",
+    "zod": "^4.4.3"
   },
   "devDependencies": {
     "@agstudio/tooling": "workspace:*",
