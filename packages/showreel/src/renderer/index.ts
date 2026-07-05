@@ -342,11 +342,13 @@ function renderFontsHead(fonts: Brand["fonts"]): string {
       linkTags.push(`<link rel="stylesheet" href="${escapeHtml(font.href)}">`)
       continue
     }
-    const src = format ? `url(${font.href}) format('${format}')` : `url(${font.href})`
+    const urlLiteral = `url('${cssEscape(font.href)}')`
+    const src = format ? `${urlLiteral} format('${format}')` : urlLiteral
+    const family = cssEscape(font.family)
     const weights = font.weights && font.weights.length > 0 ? font.weights : [400]
     for (const weight of weights) {
       faceBlocks.push(
-        `@font-face { font-family: '${font.family}'; font-weight: ${weight}; ` +
+        `@font-face { font-family: '${family}'; font-weight: ${weight}; ` +
           `font-style: normal; font-display: swap; src: ${src}; }`
       )
     }
@@ -358,6 +360,32 @@ function renderFontsHead(fonts: Brand["fonts"]): string {
 function textField(data: Record<string, unknown>, key: string, fallback = ""): string {
   const value = data[key]
   return typeof value === "string" ? value : fallback
+}
+
+/**
+ * Escape a value for safe interpolation inside a single-quoted CSS string
+ * (font family or `url('…')`). Backslash-escapes the quote and backslash and
+ * hex-escapes angle brackets + newlines so the value can never terminate the
+ * enclosing `<style>` element (`</style>`) or break out of the CSS string —
+ * unlike `escapeHtml`, which would corrupt legitimate `data:` font URIs.
+ */
+function cssEscape(value: string): string {
+  return value.replace(/[\\'\n\r<>]/g, ch => {
+    switch (ch) {
+      case "\\":
+        return "\\\\"
+      case "'":
+        return "\\'"
+      case "\n":
+        return "\\A "
+      case "\r":
+        return "\\D "
+      case "<":
+        return "\\3C "
+      default:
+        return "\\3E "
+    }
+  })
 }
 
 function escapeHtml(value: string): string {

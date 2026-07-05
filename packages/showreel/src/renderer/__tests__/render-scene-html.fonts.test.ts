@@ -30,7 +30,7 @@ describe("renderSceneHtml — brand.fonts", () => {
     expect(html).toContain("font-weight: 400")
     expect(html).toContain("font-weight: 700")
     expect(html).toContain("format('woff2')")
-    expect(html).toContain("url(https://example.com/fraunces.woff2)")
+    expect(html).toContain("url('https://example.com/fraunces.woff2')")
   })
 
   it("embeds a @font-face block for a data: URI href", () => {
@@ -40,7 +40,24 @@ describe("renderSceneHtml — brand.fonts", () => {
     }
     const html = renderSceneHtml(item, brand)
     expect(html).toContain("@font-face")
-    expect(html).toContain("url(data:font/woff2;base64,AAAA)")
+    expect(html).toContain("url('data:font/woff2;base64,AAAA')")
+  })
+
+  it("neutralises a </style> breakout attempt in font family/href (CSS-escaped)", () => {
+    const brand: Brand = {
+      tokens: {},
+      fonts: [
+        {
+          family: "Evil</style><script>alert(1)</script>",
+          href: "data:font/woff2;base64,AA')}</style><script>x</script>",
+        },
+      ],
+    }
+    const html = renderSceneHtml(item, brand)
+    // The raw closing-style sequence must never survive into the output.
+    expect(html).not.toContain("</style><script>")
+    // The angle brackets are hex-escaped inside the CSS string instead.
+    expect(html).toContain("\\3C ")
   })
 
   it("links a stylesheet for a font whose href isn't a recognised font-file extension", () => {

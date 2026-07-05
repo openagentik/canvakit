@@ -93,14 +93,21 @@ describe("DesignSourceRegistry.list", () => {
     expect(entries.filter(e => e.scheme === "dk")).toHaveLength(10)
   })
 
-  it("a custom lister that throws does not break the whole aggregate call", async () => {
+  it("isolates a throwing lister: skips that scheme, keeps the rest (never-throw contract)", async () => {
     const registry = new DesignSourceRegistry()
     const throwingLister: DesignLister = async () => {
       throw new Error("boom")
     }
     registry.register({ scheme: "broken", resolve: async () => null, list: throwingLister })
+    registry.register({
+      scheme: "ok",
+      resolve: async () => null,
+      list: async () => [{ ref: "ok:one", scheme: "ok" }],
+    })
 
     const fs = memoryFs({})
-    await expect(registry.list({ fs })).rejects.toThrow("boom")
+    const entries = await registry.list({ fs })
+    // The throwing scheme is dropped; the healthy scheme still resolves.
+    expect(entries).toEqual([{ ref: "ok:one", scheme: "ok" }])
   })
 })

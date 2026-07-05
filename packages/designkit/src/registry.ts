@@ -192,8 +192,22 @@ export class DesignSourceRegistry {
   async list(ctx: DesignSourceContext): Promise<DesignSourceEntry[]> {
     const seen = new Set<string>()
     const out: DesignSourceEntry[] = []
-    for (const lister of this.#listers.values()) {
-      const entries = await lister(ctx)
+    for (const [scheme, lister] of this.#listers.entries()) {
+      // Per-lister isolation: the DesignLister contract says listers should
+      // never throw, but a misbehaving one (or an fs error surfacing through
+      // a scheme lister) must not crash the whole aggregate — warn and skip
+      // that scheme, matching the resolver's never-throw guarantee.
+      let entries: DesignSourceEntry[]
+      try {
+        entries = await lister(ctx)
+      } catch (err) {
+        console.warn(
+          `[canvakit-designkit] list() lister for scheme "${scheme}:" threw — skipping: ${
+            err instanceof Error ? err.message : String(err)
+          }`
+        )
+        continue
+      }
       for (const entry of entries) {
         if (seen.has(entry.ref)) continue
         seen.add(entry.ref)
