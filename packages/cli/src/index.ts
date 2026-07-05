@@ -89,6 +89,14 @@ program
     "--plain",
     "skip the document cover + table-of-contents assembly; keep A4 geometry (single-pass PDF)"
   )
+  .option(
+    "--design <ref>",
+    "force a designkit ref (e.g. dk:atelier | dk:heritage | dk:neon-grid), overriding the template's design: frontmatter"
+  )
+  .option(
+    "--fonts <mode>",
+    "designkit font emission: link | embed | none (default: embed — self-contained PDF)"
+  )
   .action(
     async (
       template: string,
@@ -99,6 +107,8 @@ program
         format?: string
         data?: string
         plain?: boolean
+        design?: string
+        fonts?: string
       }
     ) => {
       const code = await runExport(template, {
@@ -108,6 +118,8 @@ program
         format: opts.format,
         data: opts.data,
         plain: opts.plain,
+        design: opts.design,
+        fonts: opts.fonts,
       })
       process.exit(code)
     }

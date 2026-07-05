@@ -43,6 +43,7 @@
   "license": "MIT",
   "dependencies": {
     "@canvakit/core": "workspace:*",
+    "@canvakit/designkit": "workspace:*",
     "@canvakit/export": "workspace:*",
     "@canvakit/showreel": "workspace:*",
     "@canvakit/showreel-agentic": "workspace:*",

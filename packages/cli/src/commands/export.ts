@@ -22,7 +22,10 @@ import * as path from "node:path"
 import chalk from "chalk"
 import { registerTool, _clearToolRegistry } from "@canvakit/core"
 import { exportCanvas, type ExportFormat } from "@canvakit/export"
+import { designkitExtension, type FontMode } from "@canvakit/designkit"
 import { createLocalFs } from "../local-fs.js"
+
+const FONT_MODES: ReadonlySet<string> = new Set(["link", "embed", "none"])
 
 const BINARY_FORMATS: ReadonlySet<string> = new Set(["pdf", "png", "html-zip"])
 const KNOWN_FORMATS: ReadonlySet<string> = new Set([
@@ -40,6 +43,17 @@ export interface ExportOptions {
   format?: string
   data?: string
   plain?: boolean
+  /**
+   * Force a designkit ref for this render (e.g. `dk:atelier`), overriding the
+   * template's `design:` frontmatter. Omit to honour the frontmatter hint.
+   */
+  design?: string
+  /**
+   * Font emission for the designkit bridge: `link` (Google Fonts <link>),
+   * `embed` (inline @font-face, self-contained) or `none` (tokens only).
+   * Default `embed` — keeps the PDF self-contained.
+   */
+  fonts?: string
   cwd?: string
 }
 
@@ -128,7 +142,26 @@ export async function runExport(
     }
   }
 
+  if (options.fonts && !FONT_MODES.has(options.fonts)) {
+    console.error(
+      chalk.red(
+        `canvakit export: unknown --fonts "${options.fonts}" (expected: ${[...FONT_MODES].join(", ")})`
+      )
+    )
+    return 1
+  }
+
   const filesystem = createLocalFs(cwd)
+  // Designkit bridge: honours the template's `design:` frontmatter (and
+  // `--design` override), injecting the resolved token `:root` into <head> so
+  // it wins over the template's `var(--x, fallback)` defaults. Self-contained
+  // fonts (`embed`) by default so the exported PDF carries its own faces.
+  const extensions = [
+    designkitExtension({
+      fonts: (options.fonts as FontMode | undefined) ?? "embed",
+      ...(options.design ? { overrideDesign: options.design } : {}),
+    }),
+  ]
   // `--plain` opts out of the document cover/TOC assembly by rendering under the
   // `web` medium (single-pass renderer); the A4 `page` geometry from frontmatter
   // still flows through as `pageSpec`, so the paginated size is preserved.
@@ -138,6 +171,7 @@ export async function runExport(
       templatePath: path.relative(cwd, absTemplate),
       filesystem,
       variables,
+      extensions,
     },
     {
       format: format as ExportFormat,
