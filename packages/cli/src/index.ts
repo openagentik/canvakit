@@ -9,6 +9,7 @@ import { Command, Option } from "commander"
 import { runDesignList } from "./commands/design.js"
 import { runInit } from "./commands/init.js"
 import { runRender } from "./commands/render.js"
+import { runSceneInit, runSceneList, runSceneValidate } from "./commands/scene.js"
 import { runShowreel } from "./commands/showreel.js"
 import type { ShowreelRenderer } from "./commands/showreel.js"
 import { runValidate } from "./commands/validate.js"
@@ -131,6 +132,41 @@ design
   .option("--json", "print as JSON", false)
   .action(async (opts: { json: boolean }) => {
     const code = await runDesignList({ json: opts.json })
+    process.exit(code)
+  })
+
+const scene = program
+  .command("scene")
+  .description("Discover, scaffold, and validate showreel scene canva (builtin + ws:).")
+
+scene
+  .command("list")
+  .description(
+    "List every scene template discoverable across schemes (built-in showreel canva + workspace ws:/_scenes/*.md files), grouped by scheme."
+  )
+  .option("--json", "print as JSON", false)
+  .action(async (opts: { json: boolean }) => {
+    const code = await runSceneList({ json: opts.json })
+    process.exit(code)
+  })
+
+scene
+  .command("init <builtin>")
+  .description(
+    "Scaffold a built-in scene canva into an editable workspace file (default: _scenes/<builtin>.md)."
+  )
+  .option("--dest <path>", "workspace-relative destination path (default: _scenes/<builtin>.md)")
+  .option("--force", "overwrite the destination if it already exists", false)
+  .action(async (builtin: string, opts: { dest?: string; force: boolean }) => {
+    const code = await runSceneInit(builtin, { dest: opts.dest, force: opts.force })
+    process.exit(code)
+  })
+
+scene
+  .command("validate <path>")
+  .description("Validate a workspace scene canva (ws:<path>): parse it and report its derived slots.")
+  .action(async (path: string) => {
+    const code = await runSceneValidate(path)
     process.exit(code)
   })
 
