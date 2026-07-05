@@ -131,13 +131,17 @@ export async function runShowreel(
   }
 
   console.log(chalk.bold("target:"), config.target.url)
-  console.log(
-    chalk.bold("brand:"),
-    config.brand.preset ?? "(no preset)",
-    Object.keys(config.brand.tokens).length
-      ? `+ ${Object.keys(config.brand.tokens).length} token(s)`
-      : ""
-  )
+  if (typeof config.brand === "string") {
+    console.log(chalk.bold("brand:"), `ref ${config.brand} (resolved via @canvakit/designkit at render time)`)
+  } else {
+    console.log(
+      chalk.bold("brand:"),
+      config.brand.preset ?? "(no preset)",
+      Object.keys(config.brand.tokens).length
+        ? `+ ${Object.keys(config.brand.tokens).length} token(s)`
+        : ""
+    )
+  }
   console.log(chalk.bold("timeline:"), `${config.timeline.length} item(s)`)
 
   for (const [i, item] of config.timeline.entries()) {

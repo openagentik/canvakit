@@ -9,6 +9,9 @@
 // Core contract — the frozen piece.
 export * from "./core/index.js"
 
+// Brand resolution — the showreel↔designkit seam.
+export * from "./brand/index.js"
+
 // Pipeline stages.
 export * from "./browser/index.js"
 export * from "./renderer/index.js"

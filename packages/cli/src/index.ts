@@ -6,6 +6,7 @@
  */
 
 import { Command, Option } from "commander"
+import { runDesignList } from "./commands/design.js"
 import { runInit } from "./commands/init.js"
 import { runRender } from "./commands/render.js"
 import { runShowreel } from "./commands/showreel.js"
@@ -92,6 +93,21 @@ program
   )
   .action(async (config: string, opts: { render: boolean; renderer: ShowreelRenderer }) => {
     const code = await runShowreel(config, { render: opts.render, renderer: opts.renderer })
+    process.exit(code)
+  })
+
+const design = program
+  .command("design")
+  .description("Inspect design sources available via @canvakit/designkit's DesignSourceRegistry.")
+
+design
+  .command("list")
+  .description(
+    "List every design source discoverable across schemes that support it (built-in dk: presets + workspace kit:/_design/*.md files), grouped by scheme."
+  )
+  .option("--json", "print as JSON", false)
+  .action(async (opts: { json: boolean }) => {
+    const code = await runDesignList({ json: opts.json })
     process.exit(code)
   })
 

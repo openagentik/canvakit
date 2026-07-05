@@ -251,7 +251,8 @@ function renderHeroSplit(item: SceneItem, brand: Brand): string {
       .hero-split__panel--dark { background: #0a0a0f; color: #e6e6f0; }
       .hero-split h1 { font-size: 4vw; font-weight: 700; margin: 0; }
       .hero-split p { font-size: 2vw; margin: 0; }
-    `
+    `,
+    brand
   )
 }
 
@@ -271,15 +272,17 @@ function renderCtaCard(item: SceneItem, brand: Brand): string {
       .cta-card__box { text-align: center; color: #ffffff; }
       .cta-card h1 { font-size: 5vw; font-weight: 700; margin: 0 0 1.5vw; }
       .cta-card__cta { display: inline-block; padding: 1vw 3vw; border-radius: 999px; background: ${accent}; font-size: 2vw; font-weight: 600; }
-    `
+    `,
+    brand
   )
 }
 
-function scenePage(bodyHtml: string, extraCss: string): string {
+function scenePage(bodyHtml: string, extraCss: string, brand?: Brand): string {
   return `<!doctype html>
 <html>
   <head>
     <meta charset="utf-8" />
+    ${renderFontsHead(brand?.fonts)}
     <style>
       * { box-sizing: border-box; }
       html, body {
@@ -295,6 +298,61 @@ function scenePage(bodyHtml: string, extraCss: string): string {
   </head>
   <body>${bodyHtml}</body>
 </html>`
+}
+
+/** Map a font-file extension to its `@font-face` `format()` hint. Unknown
+ *  extensions return `null` — the face is emitted as a `<link>` instead
+ *  (it's presumably a stylesheet URL, e.g. Google Fonts' `css2` endpoint). */
+function fontFaceFormat(href: string): string | null {
+  const clean = href.split(/[?#]/)[0] ?? href
+  const ext = clean.slice(clean.lastIndexOf(".") + 1).toLowerCase()
+  switch (ext) {
+    case "woff2":
+      return "woff2"
+    case "woff":
+      return "woff"
+    case "ttf":
+      return "truetype"
+    case "otf":
+      return "opentype"
+    default:
+      return null
+  }
+}
+
+/**
+ * Render `brand.fonts` into `<head>` markup — parity with
+ * `@canvakit/designkit`'s font handling: a face whose `href` is a `data:`
+ * URI or points at a real font file becomes an inlined `@font-face`; a
+ * face whose `href` points at a stylesheet (e.g. a Google Fonts URL — no
+ * recognised font extension) becomes a `<link rel="stylesheet">`. A face
+ * with no `href` at all is skipped — nothing to link, and the family name
+ * alone doesn't make it renderable. Absent `brand.fonts`, this renders
+ * nothing (unchanged behaviour).
+ */
+function renderFontsHead(fonts: Brand["fonts"]): string {
+  if (!fonts || fonts.length === 0) return ""
+  const faceBlocks: string[] = []
+  const linkTags: string[] = []
+  for (const font of fonts) {
+    if (!font.href) continue
+    const isDataUri = font.href.startsWith("data:")
+    const format = isDataUri ? null : fontFaceFormat(font.href)
+    if (!isDataUri && !format) {
+      linkTags.push(`<link rel="stylesheet" href="${escapeHtml(font.href)}">`)
+      continue
+    }
+    const src = format ? `url(${font.href}) format('${format}')` : `url(${font.href})`
+    const weights = font.weights && font.weights.length > 0 ? font.weights : [400]
+    for (const weight of weights) {
+      faceBlocks.push(
+        `@font-face { font-family: '${font.family}'; font-weight: ${weight}; ` +
+          `font-style: normal; font-display: swap; src: ${src}; }`
+      )
+    }
+  }
+  const styleBlock = faceBlocks.length > 0 ? `<style>${faceBlocks.join("\n")}</style>` : ""
+  return [...linkTags, styleBlock].filter(Boolean).join("\n    ")
 }
 
 function textField(data: Record<string, unknown>, key: string, fallback = ""): string {

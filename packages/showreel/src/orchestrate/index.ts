@@ -20,6 +20,8 @@ import type { SceneResult } from "../scenes/index.js"
 import { renderScenes } from "../scenes/index.js"
 import type { Brand, SceneItem, ShowreelConfig } from "../core/index.js"
 import { validateConfig } from "../core/index.js"
+import { createLocalFs } from "../brand/node-fs.js"
+import { resolveBrand, type ResolveBrandContext } from "../brand/resolve.js"
 import { buildMasterTimeline } from "./timeline.js"
 import type { BuiltTimeline, MeasureCaptureSegment } from "./timeline.js"
 
@@ -43,6 +45,13 @@ export interface ShowreelDeps {
    * concurrently instead of one-at-a-time. Default 3.
    */
   sceneConcurrency?: number
+  /**
+   * Filesystem used to resolve a string `brand` ref (`ws:`/`kit:` need
+   * disk access; `dk:` presets don't touch it at all). Defaults to a
+   * Node fs rooted at `process.cwd()` — override for tests or to root
+   * workspace-relative refs elsewhere.
+   */
+  fs?: ResolveBrandContext["fs"]
 }
 
 /**
@@ -108,6 +117,12 @@ export async function runShowreelWith(
 ): Promise<ShowreelArtifacts> {
   const cfg = validateConfig(config)
 
+  // Resolve the brand ONCE, up front — every stage below (scene renders,
+  // eventually the agentic brief) consumes the resolved `Brand`, never the
+  // raw `Brand | string` config field.
+  const fs = deps.fs ?? createLocalFs(process.cwd())
+  const brand = await resolveBrand(cfg.brand, { fs })
+
   const captures: CaptureResult[] = []
   const measure: MeasureCaptureSegment = async (items, startOffsetMs) => {
     const result = await deps.runCapture(cfg.target, items, startOffsetMs)
@@ -122,7 +137,7 @@ export async function runShowreelWith(
   )
   const sceneConcurrency = deps.sceneConcurrency ?? DEFAULT_SCENE_CONCURRENCY
   const scenes = await mapWithConcurrency(sceneItems, sceneConcurrency, item =>
-    renderSceneAt(deps, built, cfg.brand, item)
+    renderSceneAt(deps, built, brand, item)
   )
 
   const audio = await deps.synthesizeAudio(

@@ -35,4 +35,6 @@ export {
   type DesignResolver,
   type DesignSource,
   type DesignSourceContext,
+  type DesignSourceEntry,
+  type DesignLister,
 } from "./registry.js"

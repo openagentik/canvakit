@@ -55,11 +55,26 @@ export type Target = z.infer<typeof TargetSchema>
  * brand — injected design tokens (consumed by @canvakit/designkit)
  * ------------------------------------------------------------------ */
 
+export const BrandFontSchema = z.object({
+  family: z.string().min(1),
+  weights: z.array(z.number().int().positive()).optional(),
+  href: z.string().optional(),
+})
+export type BrandFont = z.infer<typeof BrandFontSchema>
+
 export const BrandSchema = z.object({
   /** a named designkit preset (e.g. "naia") */
   preset: z.string().optional(),
   /** token overrides merged over the preset (accent color, etc.) */
   tokens: z.record(z.string(), z.string()).default({}),
+  /**
+   * Explicit font faces the brand prescribes — shape aligned with
+   * `@canvakit/designkit`'s `DesignArtifact.fonts`. When present, both the
+   * agentic brief and the html-still renderer treat these as the fonts to
+   * use (see `renderPrompt` in showreel-agentic and `renderSceneHtml`
+   * below) instead of leaving font choice to the scene author.
+   */
+  fonts: z.array(BrandFontSchema).optional(),
 })
 export type Brand = z.infer<typeof BrandSchema>
 
@@ -192,7 +207,14 @@ export const ShowreelConfigSchema = z
   .object({
     $schema: z.string().optional(),
     target: TargetSchema,
-    brand: BrandSchema.default({ tokens: {} }),
+    /**
+     * Either an inline `Brand` object, or a design ref string (`"dk:heritage"`,
+     * `"kit:naia"`, `"ws:_design/foo.md"`) resolved via
+     * `@canvakit/designkit`'s `DesignSourceRegistry` — see `resolveBrand`
+     * in `../brand/resolve.js`. `runShowreelWith` resolves this once,
+     * up front, before any stage consumes it.
+     */
+    brand: z.union([BrandSchema, z.string().min(1)]).default({ tokens: {} }),
     timeline: z.array(TimelineItemSchema).min(1),
     voice: VoiceSchema,
     music: MusicSchema,

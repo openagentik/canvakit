@@ -10,6 +10,11 @@ every scene, so follow it exactly rather than reinventing it.
 Write a single self-contained HTML file in your workdir. Premium typography,
 real layout, motion via CSS if it helps the concept land.
 
+**If your brief's brand lists a `fonts` block ("EMBED THESE EXACTLY …"),
+those ARE the fonts — embed exactly those families (and weights, if given)
+as base64 woff2 data-URIs. Do not pick your own faces, do not `@import`,
+do not substitute a lookalike. Otherwise, apply the offline rule below.**
+
 **HARD GATE — fonts must be offline-reproducible. Embed fonts as
 base64/woff2 data-URIs — never `@import` or `<link>` a remote Google Fonts
 URL, and never reference `fonts.googleapis.com` / `fonts.gstatic.com` (or

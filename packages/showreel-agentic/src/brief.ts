@@ -90,6 +90,8 @@ function renderPrompt(brief: SceneBrief): string {
     tokenLines.length > 0 ? `  - tokens:\n${tokenLines}` : "  - tokens: (none)",
   ].join("\n")
 
+  const fontsBlock = renderFontsBlock(brand.fonts)
+
   const dataBlock =
     Object.keys(item.data).length > 0
       ? Object.entries(item.data)
@@ -106,7 +108,7 @@ function renderPrompt(brief: SceneBrief): string {
 
 Context:
 - brand:
-${brandBlock}
+${brandBlock}${fontsBlock}
 - this scene's intent:
   - template hint: ${item.template}
   - id: ${item.id}
@@ -125,6 +127,22 @@ ${join(kitDir, "encode.md")}.
 Write the final clip to EXACTLY this path: ${outPath}
 Write your scene-kit self-report (including \`fontsEmbedded\`) to EXACTLY this path: ${resultPath}
 maxRounds: ${maxRounds}`
+}
+
+/**
+ * Render the fonts block when the brand prescribes explicit faces —
+ * empty string (no block at all) when it doesn't, so a brand with no
+ * `fonts` falls back entirely to scene-kit's existing offline rule
+ * (embed-or-drop-to-system-font).
+ */
+function renderFontsBlock(fonts: Brand["fonts"]): string {
+  if (!fonts || fonts.length === 0) return ""
+  const lines = fonts.map(font => {
+    const weights = font.weights?.length ? ` weights=[${font.weights.join(", ")}]` : ""
+    const href = font.href ? ` href=${font.href}` : ""
+    return `    - ${font.family}${weights}${href}`
+  })
+  return `\n- fonts — EMBED THESE EXACTLY as base64 woff2 data-URIs. Do NOT pick your own. Do NOT @import.\n${lines.join("\n")}`
 }
 
 function describeNeighbor(neighbor: SceneItem): string {

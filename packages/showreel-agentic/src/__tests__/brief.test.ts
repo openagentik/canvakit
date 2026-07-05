@@ -70,6 +70,25 @@ describe("buildBrief", () => {
     expect(brief.prompt).toContain("fontsEmbedded")
   })
 
+  it("prompt prescribes exact fonts when the brand lists them", () => {
+    const brandWithFonts: Brand = {
+      ...brand,
+      fonts: [
+        { family: "Fraunces", weights: [400, 700], href: "https://example.com/fraunces.woff2" },
+        { family: "Inter" },
+      ],
+    }
+    const brief = buildBrief(item, brandWithFonts, { outPath: "/tmp/out.mp4", workdir: "/tmp" })
+    expect(brief.prompt).toContain("EMBED THESE EXACTLY")
+    expect(brief.prompt).toContain("Fraunces")
+    expect(brief.prompt).toContain("Inter")
+  })
+
+  it("prompt has no fonts block when the brand lists none", () => {
+    const brief = buildBrief(item, brand, { outPath: "/tmp/out.mp4", workdir: "/tmp" })
+    expect(brief.prompt).not.toContain("EMBED THESE EXACTLY")
+  })
+
   it("prompt points at the scene-kit method instead of inlining it", () => {
     const brief = buildBrief(item, brand, { outPath: "/tmp/out.mp4", workdir: "/tmp" })
     const kitDir = resolveSceneKitDir()
