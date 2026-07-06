@@ -7,10 +7,11 @@ export default createTsupConfig({
  */`,
   entry: {
     index: "src/index.ts",
+    "critic-vision": "src/critic-vision.ts",
   },
   format: ["esm"],
   splitting: true,
   dts: true,
-  external: ["@canvakit/core", "@canvakit/export", "zod"],
+  external: ["@anthropic-ai/sdk", "@canvakit/core", "@canvakit/export", "zod"],
   noExternal: [],
 })

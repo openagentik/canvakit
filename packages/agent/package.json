@@ -30,6 +30,11 @@
       "import": "./dist/index.mjs",
       "default": "./dist/index.mjs"
     },
+    "./critic-vision": {
+      "types": "./dist/critic-vision.d.ts",
+      "import": "./dist/critic-vision.mjs",
+      "default": "./dist/critic-vision.mjs"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -50,6 +55,7 @@
     "prepublishOnly": "pnpm build"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.68.0",
     "@canvakit/core": "workspace:*",
     "@canvakit/export": "workspace:*",
     "zod": "^4.4.3"
