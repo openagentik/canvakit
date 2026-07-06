@@ -23,7 +23,8 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
 import { render, registerTool, _clearToolRegistry } from "@canvakit/core"
 import { exportCanvas, type ExportFormat } from "@canvakit/export"
-import { generate, refine } from "@canvakit/agent"
+import { generate, refine, fitToPages } from "@canvakit/agent"
+import { createVisionCritic } from "@canvakit/agent/critic-vision"
 import { register as registerCvPlugin } from "@canvakit/plugin-cv"
 import { createLocalFs } from "../local-fs.js"
 
@@ -217,32 +218,66 @@ export function createCanvakitMcpServer(root: string): McpServer {
 
   server.tool(
     "refine_document",
-    "Run the agentic refine loop for a plugin TYPE — render → preview(png) → critique → bounded edit → re-render, up to `maxRounds`. Uses the built-in deterministic StubCritic (a real vision critic is a separate adapter). Writes the final artifact to `output` and returns the round-by-round trace.",
+    "Improve a generated document. Two modes: `fitPages` (deterministic — render → count PDF pages → shrink the `density` zoom variable → re-render until it fits N pages; the reliable way to keep a one-pager on one page) and, without it, the agentic vision loop (render → preview → LLM critic vs the plugin's rubric → bounded edit → re-render; uses the real vision critic when ANTHROPIC_API_KEY is set, else the deterministic StubCritic). Writes the final artifact to `output` + returns the trace.",
     {
       type: z.string().describe('Plugin type key, e.g. "cv".'),
       input: z
         .record(z.string(), z.unknown())
         .describe("The plugin's own input object."),
       output: z.string().describe("Output file path for the final artifact."),
+      fitPages: z
+        .number()
+        .int()
+        .positive()
+        .optional()
+        .describe(
+          "Deterministically fit the PDF to at most this many pages by shrinking the `density` variable. E.g. 1 for a one-pager. Skips the vision loop."
+        ),
       maxRounds: z
         .number()
         .int()
         .positive()
         .optional()
-        .describe("Hard cap on critique/edit rounds. Default 5."),
+        .describe("Vision loop: hard cap on critique/edit rounds. Default 5."),
     },
-    async ({ type, input, output, maxRounds }) => {
+    async ({ type, input, output, fitPages, maxRounds }) => {
       try {
+        const outAbs = path.resolve(root, output)
+        await fs.mkdir(path.dirname(outAbs), { recursive: true })
+
+        if (fitPages) {
+          const res = await fitToPages(type, input, {
+            ctx: { cwd: root },
+            maxPages: fitPages,
+          })
+          await fs.writeFile(outAbs, res.artifact.bytes)
+          return textResult({
+            path: outAbs,
+            type,
+            mode: "fit",
+            format: res.artifact.format,
+            bytes: res.artifact.bytes.length,
+            pages: res.pages,
+            density: res.density,
+            fitted: res.fitted,
+            rounds: res.rounds,
+          })
+        }
+
+        // Vision loop: use the real critic when a key is available.
+        const critic = process.env.ANTHROPIC_API_KEY
+          ? createVisionCritic({})
+          : undefined
         const res = await refine(type, input, {
           ctx: { cwd: root },
           ...(maxRounds ? { maxRounds } : {}),
+          ...(critic ? { critic } : {}),
         })
-        const outAbs = path.resolve(root, output)
-        await fs.mkdir(path.dirname(outAbs), { recursive: true })
         await fs.writeFile(outAbs, res.artifact.bytes)
         return textResult({
           path: outAbs,
           type,
+          mode: critic ? "vision" : "stub",
           format: res.artifact.format,
           bytes: res.artifact.bytes.length,
           converged: res.converged,
