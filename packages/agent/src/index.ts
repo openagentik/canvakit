@@ -60,3 +60,11 @@ export {
 
 // ── preview helper (for declarative plugins) ─────────────────────────
 export { previewOf } from "./preview.js"
+
+// ── deterministic page-fit (pdf) ─────────────────────────────────────
+export {
+  fitToPages,
+  pdfPageCount,
+  type FitToPagesOptions,
+  type FitToPagesResult,
+} from "./fit.js"
