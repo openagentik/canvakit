@@ -64,6 +64,15 @@ describe("createVisionCritic", () => {
     expect(r.edits).toEqual([])
   })
 
+  it("converges when the model says not-done but proposes no edits (no zero-diff spin)", async () => {
+    const critic = createVisionCritic({
+      complete: async () => JSON.stringify({ done: false, notes: "hmm", edits: [] }),
+    })
+    const r = await critic.critique(PNG, RUBRIC, SCOPE)
+    expect(r.done).toBe(true)
+    expect(r.edits).toEqual([])
+  })
+
   it("does not crash on an unparseable verdict — stops instead", async () => {
     const critic = createVisionCritic({ complete: async () => "the model rambled, no json" })
     const r = await critic.critique(PNG, RUBRIC, SCOPE)

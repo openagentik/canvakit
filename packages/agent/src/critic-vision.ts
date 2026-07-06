@@ -171,9 +171,10 @@ export function createVisionCritic(opts: VisionCriticOptions = {}): RefineCritic
       const note =
         parsed.notes +
         (dropped.length > 0 ? ` [dropped out-of-scope edits: ${dropped.join(", ")}]` : "")
-      // If every proposed edit was out of scope, there's nothing to apply —
-      // converge rather than spin.
-      const done = parsed.done || (parsed.edits.length > 0 && kept.length === 0)
+      // Converge whenever there is nothing actionable to apply — whether the
+      // model said done, proposed no edits, or every edit was out of scope.
+      // Otherwise the loop would re-render an identical artifact until maxRounds.
+      const done = parsed.done || kept.length === 0
       return { done, edits: done ? [] : kept, notes: note }
     },
   }
