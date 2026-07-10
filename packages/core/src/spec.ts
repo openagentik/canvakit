@@ -198,18 +198,24 @@ export const MEDIA = ["web", "document", "presentation", "image"] as const
  * (Paged.js injected, or CDP `printToPDF` header/footer). The exporter emits
  * the correct CSS regardless (forward-compatible) and warns when the active
  * renderer can't execute it.
- *   - header:      running header content (literal text). Maps to `@top-center`.
- *   - footer:      running footer content. Maps to `@bottom-center`.
- *   - pageNumbers: `true` ⇒ "current / total" in `@bottom-right`
+ *   - header:      running header content. String → the left slot; object →
+ *                  explicit `{left,center,right}` slots.
+ *   - footer:      running footer content. String → the center slot (the
+ *                  document default); object → explicit slots.
+ *   - pageNumbers: `true` ⇒ "current / total" in the right slot
  *                  (`counter(page) " / " counter(pages)`).
  */
+export type HeaderFooterSpec =
+  | string
+  | { left?: string; center?: string; right?: string }
+
 export interface PageSpec {
   size?: string
   orientation?: "portrait" | "landscape"
   margin?: string
   cover?: boolean
-  header?: string
-  footer?: string
+  header?: HeaderFooterSpec
+  footer?: HeaderFooterSpec
   pageNumbers?: boolean
 }
 
@@ -376,14 +382,25 @@ const importSpecSchema = z
 
 const mediumSchema = z.enum(MEDIA)
 
+const headerFooterSchema = z.union([
+  z.string(),
+  z
+    .object({
+      left: z.string().optional(),
+      center: z.string().optional(),
+      right: z.string().optional(),
+    })
+    .loose(),
+])
+
 const pageSpecSchema = z
   .object({
     size: z.string().min(1).optional(),
     orientation: z.enum(["portrait", "landscape"]).optional(),
     margin: z.string().min(1).optional(),
     cover: z.boolean().optional(),
-    header: z.string().optional(),
-    footer: z.string().optional(),
+    header: headerFooterSchema.optional(),
+    footer: headerFooterSchema.optional(),
     pageNumbers: z.boolean().optional(),
   })
   .loose()

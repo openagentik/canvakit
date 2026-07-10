@@ -40,9 +40,9 @@ import { findChrome } from "./chrome.js"
 import type { ChromeRenderer, PageOptions } from "./types.js"
 
 /**
- * Running-header / footer content. A bare string drops into one slot (header →
- * left, footer → left, preserving the historical full-width-left look); the
- * object form places content in any of the three print slots independently.
+ * Running-header / footer content. A bare string drops into one default slot
+ * (header → left; footer → center, the conventional document footer position);
+ * the object form places content in any of the three print slots independently.
  */
 export type HeaderFooter =
   | string
@@ -375,7 +375,7 @@ export function cdpChromeRenderer(
             opts.footer,
             Boolean(opts.pageNumbers),
             pnSlot,
-            "left"
+            "center"
           ),
         })
         return res.data as string
