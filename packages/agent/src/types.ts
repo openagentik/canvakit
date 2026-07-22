@@ -27,6 +27,15 @@ export interface Artifact {
 export interface PluginContext {
   /** Base directory sources with relative paths (e.g. `dataPath`) resolve against. */
   cwd?: string
+  /**
+   * Free-form extras a host passes through to a specific plugin — `@canvakit/agent`
+   * stays generic (no plugin-specific types here; e.g. this package has zero
+   * `@canvakit/designkit` dependency), so a plugin that needs a capability
+   * beyond `cwd` reads it from here under its own well-known key and narrows
+   * it itself (see `plugin-cv`'s `FETCH_FONT_FACES_EXTRA_KEY`). Same pattern
+   * as `@canvakit/core`'s `ToolContext.extra`.
+   */
+  extra?: Record<string, unknown>
 }
 
 /**

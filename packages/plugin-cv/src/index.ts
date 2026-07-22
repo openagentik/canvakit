@@ -12,7 +12,12 @@
 import { defaultRegistry, type PluginSourceRegistry } from "@canvakit/agent"
 import { cvPlugin } from "./cv-plugin.js"
 
-export { cvPlugin, cvInputSchema, type CvInput } from "./cv-plugin.js"
+export {
+  cvPlugin,
+  cvInputSchema,
+  FETCH_FONT_FACES_EXTRA_KEY,
+  type CvInput,
+} from "./cv-plugin.js"
 
 /**
  * Register the `cv` plugin into a registry (the shared `defaultRegistry` by

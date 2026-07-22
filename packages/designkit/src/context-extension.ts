@@ -39,6 +39,34 @@ import { loadActiveDesign } from "./active-design.js"
 import { type DesignArtifact, type DesignSourceRegistry } from "./registry.js"
 
 /**
+ * A scheme-less local `design:` ref (e.g. `atelier.md`, `./kits/x.md`) is
+ * authored relative to the TEMPLATE, not the process CWD / fs-root. Re-base it
+ * onto the template's directory when that candidate exists; otherwise leave the
+ * raw ref (fs-root) so workspace-root kits keep resolving. Scheme refs
+ * (`dk:`/`ws:`/`kit:`) and non-paths are returned untouched.
+ */
+async function resolveLocalDesignHint(
+  fs: FilesystemLike,
+  templatePath: string | undefined,
+  ref: string | undefined
+): Promise<string | undefined> {
+  if (!ref || !templatePath) return ref
+  const isScheme = /^[a-z][a-z0-9+.-]*:/i.test(ref)
+  const looksLikePath =
+    /\.md$/i.test(ref) || ref.includes("/") || ref.startsWith(".")
+  if (isScheme || !looksLikePath) return ref
+  const slash = templatePath.lastIndexOf("/")
+  if (slash < 0) return ref
+  const candidate = `${templatePath.slice(0, slash + 1)}${ref}`
+  try {
+    if (await fs.exists(candidate)) return candidate
+  } catch {
+    /* fall through to the raw ref (CWD / fs-root) */
+  }
+  return ref
+}
+
+/**
  * How font faces referenced by the active design are emitted:
  *   - `"link"`  — Google Fonts `<link rel=stylesheet>` (served deployments,
  *                 the historical default).
@@ -87,6 +115,18 @@ export interface DesignkitExtensionOptions {
    * registry instance for isolation.
    */
   registry?: DesignSourceRegistry
+  /**
+   * Injectable font-fetch capability for `embed` mode (see
+   * {@link FetchFontFaces}). When a declared typography family has no
+   * file-backed `artifact.fonts[]` entry, this is called to fetch + inline
+   * it as base64 `@font-face` — so `embed`'s offline/CSP-safe promise holds
+   * for declared-only kits too, not just file-backed ones.
+   *
+   * Default: `undefined` — no fetch ever happens; `render()` stays a pure
+   * function of its inputs. Missing declared families instead degrade to a
+   * Google-Fonts `<link>` (logged), same as a kit with no fetcher at all.
+   */
+  fetchFontFaces?: FetchFontFaces
 }
 
 /**
@@ -174,10 +214,42 @@ const DEFAULT_FONT_WEIGHTS = [400, 500, 600, 700] as const
  * A family + the union of weights requested for it. Weights are sorted
  * ascending and deduped so the `:wght@…` axis is deterministic.
  */
-interface FamilyRequest {
+export interface FamilyRequest {
   family: string
   weights: number[]
 }
+
+/**
+ * A resolved face ready to inline as base64 `@font-face` — the return shape
+ * for an injected {@link FetchFontFaces} capability. `format` is the CSS
+ * `format()` token (e.g. `"woff2"`); `base64` is the raw font bytes,
+ * base64-encoded (no `data:` prefix — the extension builds the URI).
+ */
+export interface FetchedFontFace {
+  family: string
+  weight: number
+  format: string
+  base64: string
+}
+
+/**
+ * Injectable capability: resolve a set of declared-only family+weight
+ * requests (families with no file-backed `artifact.fonts[]` entry) to
+ * inlinable font bytes. Return `null` on total failure, or an array that
+ * may be a PARTIAL match — any `{family, weight}` with no matching entry in
+ * the result is treated as unresolved and degrades to a Google-Fonts
+ * `<link>` for just that family, logged (never a silent system-font
+ * fallback). Throwing is also treated as total failure.
+ *
+ * Default: `undefined` — no capability, no fetch, `render()` stays a pure
+ * function of its inputs. Opt in via `DesignkitExtensionOptions.fetchFontFaces`
+ * (mirrors how the real vision critic is only wired in when
+ * `ANTHROPIC_API_KEY` is set — network capabilities are always the CALLER's
+ * choice, never a default of the render engine).
+ */
+export type FetchFontFaces = (
+  requests: FamilyRequest[]
+) => Promise<FetchedFontFace[] | null>
 
 /**
  * Build the Google Fonts URL for a set of family requests. Each family
@@ -186,7 +258,7 @@ interface FamilyRequest {
  * to a sensible default range when a face declares none), so headings +
  * body + emphasis all resolve without a second roundtrip.
  */
-function buildGoogleFontsUrl(requests: FamilyRequest[]): string | null {
+export function buildGoogleFontsUrl(requests: FamilyRequest[]): string | null {
   if (requests.length === 0) return null
   // Google Fonts expects spaces as `+` (not `%20`, not `%2B`). Family
   // names are typically alphanumeric + spaces; skip encodeURIComponent
@@ -202,27 +274,39 @@ function buildGoogleFontsUrl(requests: FamilyRequest[]): string | null {
 }
 
 /**
- * Resolve the list of `FamilyRequest`s to import. Prefer the artifact's
- * explicit `fonts[]` (carrying per-face `weights`); otherwise auto-detect
- * bare family names from typography tokens (no weight info → default set).
+ * Resolve every family+weight request across BOTH sources — file-backed
+ * (`artifact.fonts[]`, carrying per-face `weights`) AND declared-only
+ * (auto-detected from typography tokens, no explicit `fonts[]` entry). A
+ * family present in `fonts[]` keeps its explicit weights; a family only
+ * seen in typography tokens gets an empty weights array (callers fall back
+ * to the default axis). This is a UNION, not either/or — a kit with SOME
+ * families file-backed and others declared-only must surface both (a kit
+ * that declares `fonts[]` for one face used to silently drop every other
+ * family referenced only in typography tokens).
  */
 function resolveFamilyRequests(
   artifact: DesignArtifact,
   tokens: unknown
 ): FamilyRequest[] {
-  if (artifact.fonts && artifact.fonts.length > 0) {
-    const byFamily = new Map<string, Set<number>>()
-    for (const face of artifact.fonts) {
-      const weights = byFamily.get(face.family) ?? new Set<number>()
-      for (const w of face.weights ?? []) weights.add(w)
-      byFamily.set(face.family, weights)
-    }
-    return [...byFamily.entries()].map(([family, weights]) => ({
-      family,
-      weights: [...weights],
-    }))
+  const byFamily = new Map<string, Set<number>>()
+  for (const face of artifact.fonts ?? []) {
+    const weights = byFamily.get(face.family) ?? new Set<number>()
+    for (const w of face.weights ?? []) weights.add(w)
+    byFamily.set(face.family, weights)
   }
-  return extractImportableFonts(tokens).map(family => ({ family, weights: [] }))
+  for (const family of extractImportableFonts(tokens)) {
+    if (!byFamily.has(family)) byFamily.set(family, new Set<number>())
+  }
+  return [...byFamily.entries()].map(([family, weights]) => ({
+    family,
+    weights: [...weights],
+  }))
+}
+
+/** Families with a file-backed `artifact.fonts[]` entry — these are always
+ *  embedded from the filesystem, never fetched. */
+function fileBackedFamilies(artifact: DesignArtifact): Set<string> {
+  return new Set((artifact.fonts ?? []).map(face => face.family))
 }
 
 /**
@@ -231,7 +315,7 @@ function resolveFamilyRequests(
  * present (Node), fall back to `btoa` over a binary string (browsers),
  * and as a last resort hand-roll the encoding — never throw.
  */
-function bytesToBase64(bytes: Uint8Array): string {
+export function bytesToBase64(bytes: Uint8Array): string {
   const maybeBuffer = (
     globalThis as { Buffer?: { from(b: Uint8Array): { toString(enc: string): string } } }
   ).Buffer
@@ -292,6 +376,21 @@ function fontFormatFromHref(
   }
 }
 
+/** Render one `@font-face` block. Shared by the file-backed (fs-read) and
+ *  fetched (network, injected) embedding paths — the only difference
+ *  between them is where `src`'s bytes came from. */
+function fontFaceBlock(family: string, weight: number, src: string): string {
+  return [
+    "@font-face {",
+    `  font-family: '${family}';`,
+    `  font-weight: ${weight};`,
+    "  font-style: normal;",
+    "  font-display: swap;",
+    `  src: ${src};`,
+    "}",
+  ].join("\n")
+}
+
 /**
  * Build the embedded `@font-face` CSS for the artifact's `fonts[]`. Each
  * face yields one `@font-face` per weight (default `[400]` when absent).
@@ -336,20 +435,121 @@ async function buildEmbeddedFontFaces(
       src = `url(data:${fmt.mime};base64,${bytesToBase64(bytes)}) format('${fmt.format}')`
     }
     for (const weight of weights) {
-      blocks.push(
-        [
-          "@font-face {",
-          `  font-family: '${face.family}';`,
-          `  font-weight: ${weight};`,
-          "  font-style: normal;",
-          "  font-display: swap;",
-          `  src: ${src};`,
-          "}",
-        ].join("\n")
-      )
+      blocks.push(fontFaceBlock(face.family, weight, src))
     }
   }
   return blocks.join("\n")
+}
+
+/** Map a {@link FetchedFontFace}'s CSS `format()` token to its `data:` MIME
+ *  subtype. Unknown formats fall back to `font/woff2` (the format
+ *  `defaultGoogleFontsFetcher` always returns) rather than dropping the
+ *  face — a custom fetcher's format is caller-controlled, not validated. */
+function mimeForFontFormat(format: string): string {
+  switch (format) {
+    case "woff2":
+      return "font/woff2"
+    case "woff":
+      return "font/woff"
+    case "truetype":
+      return "font/ttf"
+    case "opentype":
+      return "font/otf"
+    default:
+      return "font/woff2"
+  }
+}
+
+/** Render fetched (network-sourced) faces as inline base64 `@font-face`
+ *  blocks — the fetched-face analogue of `buildEmbeddedFontFaces`'s fs-read
+ *  path, reusing the same block emission (`fontFaceBlock`). */
+function renderFetchedFontFaces(faces: readonly FetchedFontFace[]): string {
+  return faces
+    .map(face => {
+      const mime = mimeForFontFormat(face.format)
+      const src = `url(data:${mime};base64,${face.base64}) format('${face.format}')`
+      return fontFaceBlock(face.family, face.weight, src)
+    })
+    .join("\n")
+}
+
+/** The Google-Fonts `<link>` preconnect + stylesheet trio for a css2 URL. */
+function googleFontsLinkTags(url: string): string {
+  return [
+    `<link rel="preconnect" href="https://fonts.googleapis.com">`,
+    `<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`,
+    `<link rel="stylesheet" href="${url}" data-design-kit="fonts">`,
+  ].join("\n")
+}
+
+/**
+ * Embed-mode font resolution for DECLARED-ONLY families (no file-backed
+ * `artifact.fonts[]` entry) — priority steps (2)/(3) of the embed contract:
+ * try the injected fetcher; anything it can't resolve (no fetcher injected,
+ * the fetch throws, returns `null`, or only partially matches) degrades to
+ * a Google-Fonts `<link>` scoped to exactly the unresolved family/weights,
+ * logged once. Never silently drops to system fonts.
+ */
+async function resolveDeclaredOnlyEmbedFonts(
+  artifact: DesignArtifact,
+  tokens: unknown,
+  fetchFontFaces: FetchFontFaces | undefined
+): Promise<{ css: string; fallbackLink: string }> {
+  const backed = fileBackedFamilies(artifact)
+  const declaredOnly = resolveFamilyRequests(artifact, tokens)
+    .filter(request => !backed.has(request.family))
+    .map(request => ({
+      family: request.family,
+      weights: request.weights.length > 0 ? request.weights : [...DEFAULT_FONT_WEIGHTS],
+    }))
+  if (declaredOnly.length === 0) return { css: "", fallbackLink: "" }
+
+  if (!fetchFontFaces) {
+    console.warn(
+      `[canvakit-designkit] embed mode: no fetchFontFaces capability injected — falling back to a Google-Fonts <link> for declared-only family(ies): ${declaredOnly
+        .map(request => request.family)
+        .join(", ")}.`
+    )
+    const url = buildGoogleFontsUrl(declaredOnly)
+    return { css: "", fallbackLink: url ? googleFontsLinkTags(url) : "" }
+  }
+
+  let fetched: FetchedFontFace[] | null
+  try {
+    fetched = await fetchFontFaces(declaredOnly)
+  } catch (err) {
+    console.warn(
+      `[canvakit-designkit] embed mode: fetchFontFaces threw — falling back to a Google-Fonts <link>: ${
+        err instanceof Error ? err.message : String(err)
+      }`
+    )
+    fetched = null
+  }
+
+  const resolved = fetched ?? []
+  const resolvedKey = (family: string, weight: number): string => `${family}::${weight}`
+  const resolvedSet = new Set(resolved.map(face => resolvedKey(face.family, face.weight)))
+
+  const missing: FamilyRequest[] = []
+  for (const request of declaredOnly) {
+    const missingWeights = request.weights.filter(
+      weight => !resolvedSet.has(resolvedKey(request.family, weight))
+    )
+    if (missingWeights.length > 0) {
+      missing.push({ family: request.family, weights: missingWeights })
+    }
+  }
+  if (missing.length > 0) {
+    console.warn(
+      `[canvakit-designkit] embed mode: fetchFontFaces did not resolve family(ies) ${missing
+        .map(request => request.family)
+        .join(", ")} — falling back to a Google-Fonts <link> for just those.`
+    )
+  }
+
+  const css = renderFetchedFontFaces(resolved)
+  const url = missing.length > 0 ? buildGoogleFontsUrl(missing) : null
+  return { css, fallbackLink: url ? googleFontsLinkTags(url) : "" }
 }
 
 /**
@@ -393,9 +593,15 @@ export function designkitExtension(
   options: DesignkitExtensionOptions = {}
 ): ContextExtension {
   const fontMode = resolveFontMode(options)
-  return async ({ filesystem, frontmatter }) => {
-    const hint =
+  return async ({ filesystem, frontmatter, meta }) => {
+    const rawHint =
       typeof frontmatter.design === "string" ? frontmatter.design : undefined
+    // Resolve a co-located `design:` ref relative to the template's dir.
+    const hint = await resolveLocalDesignHint(
+      filesystem,
+      meta.templatePath,
+      rawHint
+    )
     const forceDesign =
       typeof frontmatter.forceDesign === "string"
         ? frontmatter.forceDesign
@@ -426,28 +632,33 @@ export function designkitExtension(
     }
 
     // `embed` mode inlines `@font-face` blocks BEFORE the `:root` vars in
-    // the same `<style>` so the render is fully self-contained (no
-    // external `<link>`). `link`/`none` leave the style block font-free.
-    const fontFaces =
-      fontMode === "embed"
-        ? await buildEmbeddedFontFaces(artifact, filesystem)
-        : ""
+    // the same `<style>`, per declared family, in priority order:
+    //   1. file-backed (`artifact.fonts[]`) — inlined from an fs read.
+    //   2. else, an injected `fetchFontFaces` — inlined from a network
+    //      fetch (opt-in only; `render()` stays pure without one).
+    //   3. else (no fetcher, the fetch throws/returns null, or only
+    //      partially resolves) — a Google-Fonts <link> for exactly that
+    //      family, logged. Never a silent system-font fallback.
+    // `link` mode links every family, file-backed or not. `none` emits
+    // neither — no font CSS at all.
+    let fontFaces = ""
+    let fontLinkBlock = ""
+    if (fontMode === "embed") {
+      const fileBacked = await buildEmbeddedFontFaces(artifact, filesystem)
+      const { css: fetchedCss, fallbackLink } = await resolveDeclaredOnlyEmbedFonts(
+        artifact,
+        tokens,
+        options.fetchFontFaces
+      )
+      fontFaces = [fileBacked, fetchedCss].filter(Boolean).join("\n")
+      fontLinkBlock = fallbackLink
+    } else if (fontMode === "link") {
+      const url = buildGoogleFontsUrl(resolveFamilyRequests(artifact, tokens))
+      if (url) fontLinkBlock = googleFontsLinkTags(url)
+    }
+
     const styleBody = fontFaces ? `${fontFaces}\n${css}` : css
     const styleBlock = `<style data-design-kit="root">\n${styleBody}\n</style>`
-
-    // `link` mode emits Google Fonts `<link>` tags; honours per-face
-    // weights via the artifact's `fonts[]` (Fix 6).
-    let fontLinkBlock = ""
-    if (fontMode === "link") {
-      const url = buildGoogleFontsUrl(resolveFamilyRequests(artifact, tokens))
-      if (url) {
-        fontLinkBlock = [
-          `<link rel="preconnect" href="https://fonts.googleapis.com">`,
-          `<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>`,
-          `<link rel="stylesheet" href="${url}" data-design-kit="fonts">`,
-        ].join("\n")
-      }
-    }
 
     const trailing = fontLinkBlock
       ? `${fontLinkBlock}\n${styleBlock}`
