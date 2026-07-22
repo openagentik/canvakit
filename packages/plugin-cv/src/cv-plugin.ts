@@ -28,9 +28,44 @@ import {
   type ExportCanvasInput,
   type ExportOptions,
 } from "@canvakit/export"
-import { designkitExtension, type FontMode } from "@canvakit/designkit"
+import {
+  designkitExtension,
+  type FetchFontFaces,
+  type FontMode,
+} from "@canvakit/designkit"
 import { readText } from "@canvakit/core"
 import { createNodeFs } from "./node-fs.js"
+
+/**
+ * Key under `PluginContext.extra` the cv plugin reads its designkit
+ * `fetchFontFaces` capability from — the exact API a caller (e.g. the
+ * studio's `design-team` factory) injects to make `embed` mode fetch +
+ * inline declared-only families instead of degrading to a `<link>`:
+ *
+ *   import { defaultGoogleFontsFetcher } from "@canvakit/designkit"
+ *   import { FETCH_FONT_FACES_EXTRA_KEY } from "@canvakit/plugin-cv"
+ *
+ *   const ctx: PluginContext = {
+ *     cwd,
+ *     extra: { [FETCH_FONT_FACES_EXTRA_KEY]: defaultGoogleFontsFetcher() },
+ *   }
+ *
+ * Optional everywhere — an absent/unrecognised value means no fetcher, and
+ * `designkitExtension` falls back to its default (pure, no-network)
+ * `<link>`-degradation behaviour.
+ */
+export const FETCH_FONT_FACES_EXTRA_KEY = "cv.fetchFontFaces"
+
+function isFetchFontFaces(value: unknown): value is FetchFontFaces {
+  return typeof value === "function"
+}
+
+/** Narrow `ctx.extra[FETCH_FONT_FACES_EXTRA_KEY]` into a `FetchFontFaces`,
+ *  or `undefined` when absent / not a function. */
+function extractFontFetcher(ctx: PluginContext): FetchFontFaces | undefined {
+  const raw = ctx.extra?.[FETCH_FONT_FACES_EXTRA_KEY]
+  return isFetchFontFaces(raw) ? raw : undefined
+}
 
 /** The `cv` plugin's own input contract. Template + data + presentation. */
 export const cvInputSchema = z.object({
@@ -74,10 +109,12 @@ async function buildExportInput(
 
   // Designkit bridge: inject the resolved token `:root` (colours, background,
   // borders, fonts) so the template reskins wholesale; embed fonts by default.
+  const fetchFontFaces = extractFontFetcher(ctx)
   const extensions = [
     designkitExtension({
       fonts: (input.fonts ?? "embed") as FontMode,
       ...(input.design ? { overrideDesign: input.design } : {}),
+      ...(fetchFontFaces ? { fetchFontFaces } : {}),
     }),
   ]
 

@@ -21,8 +21,12 @@ export {
 export {
   designkitExtension,
   type DesignkitExtensionOptions,
+  type FamilyRequest,
+  type FetchedFontFace,
+  type FetchFontFaces,
   type FontMode,
 } from "./context-extension.js"
+export { defaultGoogleFontsFetcher } from "./google-fonts-fetcher.js"
 export {
   tailwindBridgeExtension,
   type TailwindBridgeExtensionOptions,

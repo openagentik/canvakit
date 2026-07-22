@@ -12,6 +12,8 @@ import {
   loadActiveDesign,
   tailwindBridgeExtension,
   type DesignArtifact,
+  type FamilyRequest,
+  type FetchFontFaces,
 } from "./index.js"
 
 afterEach(() => _clearToolRegistry())
@@ -416,7 +418,8 @@ design: test:x
     // One @font-face per weight.
     expect(result.body).toContain("font-weight: 400")
     expect(result.body).toContain("font-weight: 700")
-    // No Google Fonts <link> in embed mode.
+    // No Google Fonts <link> in embed mode — a file-backed family is always
+    // inlined from the filesystem, never fetched/linked.
     expect(result.body).not.toContain('data-design-kit="fonts"')
   })
 
@@ -494,5 +497,194 @@ template: true
     const div = result.body.indexOf('<div class="bg-primary">')
     const script = result.body.indexOf("cdn.tailwindcss.com")
     expect(script).toBeGreaterThan(div)
+  })
+})
+
+describe("designkitExtension — Bug B: declared-family-only kit loads in embed mode", () => {
+  const template = `---
+template: true
+design: test:x
+---
+<p>ok</p>
+`
+
+  it("embed mode emits a Google Fonts <link> for a kit that declares families but ships no fonts[]", async () => {
+    // No `fonts[]` on the artifact — families are declared only via
+    // typography tokens, matching a kit that ships no embeddable font
+    // files. Pre-fix, embed mode's font-link branch was gated on
+    // `fontMode === "link"`, so this kit loaded no fonts at all in the
+    // cv plugin's default `embed` mode.
+    const registry = fontRegistry({ tokens: FONT_TOKENS })
+    const result = await render({
+      template,
+      filesystem: memoryFs({}),
+      extensions: [designkitExtension({ registry, fonts: "embed" })],
+    })
+    expect(result.body).toContain('data-design-kit="fonts"')
+    expect(result.body).toContain("family=Fraunces")
+    expect(result.body).not.toContain("@font-face")
+  })
+
+  it("none mode still emits no <link>, even for a declared-only kit", async () => {
+    const registry = fontRegistry({ tokens: FONT_TOKENS })
+    const result = await render({
+      template,
+      filesystem: memoryFs({}),
+      extensions: [designkitExtension({ registry, fonts: "none" })],
+    })
+    expect(result.body).not.toContain('data-design-kit="fonts"')
+    expect(result.body).not.toContain("@font-face")
+  })
+})
+
+describe("designkitExtension — Bug A: template-relative design: ref resolution", () => {
+  it("resolves a co-located scheme-less design: ref relative to the template dir, not the fs root", async () => {
+    const fs = memoryFs({
+      "templates/cv/atelier.md": MINIMAL_DESIGN,
+    })
+    const template = `---
+template: true
+design: atelier.md
+---
+<p data-color="{{$design.colors.primary}}">hi</p>
+`
+    const result = await render({
+      template,
+      templatePath: "templates/cv/cv-onepage.canvakit.html",
+      filesystem: fs,
+      extensions: [designkitExtension()],
+    })
+    // Pre-fix behaviour: the bare ref "atelier.md" resolved against the fs
+    // root regardless of templatePath — "atelier.md" doesn't exist there
+    // (only "templates/cv/atelier.md" does), so `loadActiveDesign` returned
+    // null and the render was un-themed (`data-color=""`, no injected
+    // <style data-design-kit="root">). The fix re-bases the ref onto the
+    // template's own directory before resolving, so it's found and applied
+    // even though nothing at the fs root (a stand-in for "a different CWD
+    // than the template dir") references it.
+    expect(result.body).toContain('data-color="#111111"')
+    expect(result.body).toMatch(/<style data-design-kit="root">/)
+  })
+})
+
+describe("designkitExtension — Bug B v2: injectable font-fetcher (self-contained embed)", () => {
+  const template = `---
+template: true
+design: test:x
+---
+<p>ok</p>
+`
+
+  it("embed mode inlines fetched base64 @font-face for a declared-only family when a fetcher is injected — no <link>", async () => {
+    const registry = fontRegistry({ tokens: FONT_TOKENS }) // no fonts[] — declared-only
+    let capturedRequests: FamilyRequest[] | null = null
+    const fetchFontFaces: FetchFontFaces = async requests => {
+      capturedRequests = requests
+      return requests.flatMap(r =>
+        r.weights.map(weight => ({
+          family: r.family,
+          weight,
+          format: "woff2",
+          base64: "RkFLRQ==", // "FAKE"
+        }))
+      )
+    }
+    const result = await render({
+      template,
+      filesystem: memoryFs({}),
+      extensions: [designkitExtension({ registry, fonts: "embed", fetchFontFaces })],
+    })
+    expect(capturedRequests).toEqual([
+      { family: "Fraunces", weights: [400, 500, 600, 700] },
+    ])
+    expect(result.body).toContain("@font-face")
+    expect(result.body).toContain("font-family: 'Fraunces'")
+    expect(result.body).toContain(
+      "src: url(data:font/woff2;base64,RkFLRQ==) format('woff2')"
+    )
+    expect(result.body).not.toContain('data-design-kit="fonts"')
+  })
+
+  it("embed mode falls back to a Google-Fonts <link> when no fetcher is injected for a declared-only family", async () => {
+    const registry = fontRegistry({ tokens: FONT_TOKENS })
+    const result = await render({
+      template,
+      filesystem: memoryFs({}),
+      extensions: [designkitExtension({ registry, fonts: "embed" })],
+    })
+    expect(result.body).toContain('data-design-kit="fonts"')
+    expect(result.body).toContain("family=Fraunces")
+    expect(result.body).not.toContain("@font-face")
+  })
+
+  it("embed mode falls back to a Google-Fonts <link> when the injected fetcher returns null (simulated failure), and never throws", async () => {
+    const registry = fontRegistry({ tokens: FONT_TOKENS })
+    const fetchFontFaces: FetchFontFaces = async () => null
+    const result = await render({
+      template,
+      filesystem: memoryFs({}),
+      extensions: [designkitExtension({ registry, fonts: "embed", fetchFontFaces })],
+    })
+    expect(result.body).toContain('data-design-kit="fonts"')
+    expect(result.body).toContain("family=Fraunces")
+    expect(result.body).not.toContain("@font-face")
+  })
+
+  it("never calls the fetcher for a file-backed kit — that family stays fs-embedded even when a fetcher is injected", async () => {
+    const registry = fontRegistry({
+      tokens: FONT_TOKENS,
+      fonts: [{ family: "Fraunces", weights: [400], href: "fonts/f.woff2" }],
+    })
+    const fetchFontFaces: FetchFontFaces = async () => {
+      throw new Error("must not be called for a file-backed family")
+    }
+    const result = await render({
+      template,
+      filesystem: memoryFs({ "fonts/f.woff2": "ABC" }),
+      extensions: [designkitExtension({ registry, fonts: "embed", fetchFontFaces })],
+    })
+    expect(result.body).toContain("@font-face")
+    expect(result.body).not.toContain('data-design-kit="fonts"')
+  })
+})
+
+describe("designkitExtension — Bug B XOR fix: resolveFamilyRequests unions declared + file-backed", () => {
+  it("a partial fonts[] kit surfaces BOTH the file-backed family (inlined) and a declared-only family (linked)", async () => {
+    const twoFamilyTokens: DesignArtifact["tokens"] = parseDesign(`---
+name: TwoFamily
+colors:
+  primary: "#111111"
+typography:
+  h1:
+    family: Fraunces
+  body:
+    family: Inter
+---
+# Two families
+`).tokens
+    const registry = fontRegistry({
+      tokens: twoFamilyTokens,
+      fonts: [{ family: "Fraunces", weights: [400], href: "fonts/f.woff2" }],
+    })
+    const template = `---
+template: true
+design: test:x
+---
+<p>ok</p>
+`
+    const result = await render({
+      template,
+      filesystem: memoryFs({ "fonts/f.woff2": "ABC" }),
+      extensions: [designkitExtension({ registry, fonts: "embed" })],
+    })
+    // Fraunces: file-backed → inlined @font-face (pre-fix: this alone was
+    // the only family ever considered, since resolveFamilyRequests
+    // returned early on a non-empty fonts[]).
+    expect(result.body).toContain("font-family: 'Fraunces'")
+    // Inter: declared-only, no fetcher injected → falls back to a <link>
+    // scoped to just Inter (pre-fix: silently dropped everywhere).
+    expect(result.body).toContain('data-design-kit="fonts"')
+    expect(result.body).toContain("family=Inter")
+    expect(result.body).not.toContain("family=Fraunces")
   })
 })
