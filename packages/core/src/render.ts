@@ -255,6 +255,24 @@ async function renderWithGraph(
     }
   }
 
+  // 3b. A declared `file` data source that did NOT resolve (the file is
+  // missing, or the resolver errored) is a hard failure — otherwise the
+  // template renders a silently-blank document (theme applied, zero content).
+  // This protects both the plugin path and the raw CLI `export`/`render`.
+  for (const [name, src] of Object.entries(
+    template.frontmatter.sources ?? {}
+  )) {
+    if (src.kind !== "file") continue
+    const st = statuses[name]
+    if (st && (st.status === "missing" || st.status === "error")) {
+      throw new Error(
+        `data source "${name}" (kind: file, path: "${src.path}") did not resolve: ${st.reason} — ` +
+          `a declared file source must exist. Check the path is relative to this template's ` +
+          `directory (or absolute from the fs root). Refusing to render a blank document.`
+      )
+    }
+  }
+
   // 4. Detect variable-vs-source collisions
   const variableDefaults = template.frontmatter.variables ?? {}
   const sourceNames = Object.keys(resolvedSources)
@@ -435,23 +453,37 @@ async function resolveImports(
       // inherited filesystem / tool / engine / extensions / registry /
       // workspaceResolver (so cross-workspace data grants propagate
       // into composed templates the same way the tool registry does).
-      const sub = await renderWithGraph(
-        {
-          template: raw,
-          templatePath: childPath,
-          variables: spec.variables,
-          filesystem: input.filesystem,
-          tool: input.tool,
-          toolRegistry: input.toolRegistry,
-          workspaceResolver: input.workspaceResolver,
-          engine: input.engine,
-          extensions: input.extensions,
-        },
-        {
-          depth: state.depth + 1,
-          visited: new Set([...state.visited, childPath]),
-        }
-      )
+      // A sub-render can throw (e.g. step 3b's loud missing-file-source
+      // guard) — that guard is meant to fail the PRIMARY render loudly,
+      // not crash a whole composed tree over one bad import. Degrade
+      // the same way cycle/depth/read-error handling above already does:
+      // blank import + warning.
+      let sub: ParsedRenderResult
+      try {
+        sub = await renderWithGraph(
+          {
+            template: raw,
+            templatePath: childPath,
+            variables: spec.variables,
+            filesystem: input.filesystem,
+            tool: input.tool,
+            toolRegistry: input.toolRegistry,
+            workspaceResolver: input.workspaceResolver,
+            engine: input.engine,
+            extensions: input.extensions,
+          },
+          {
+            depth: state.depth + 1,
+            visited: new Set([...state.visited, childPath]),
+          }
+        )
+      } catch (err) {
+        bodies[name] = ""
+        warnings.push(
+          `import "${name}": ${err instanceof Error ? err.message : String(err)}`
+        )
+        return
+      }
 
       bodies[name] = sub.body
       for (const [srcName, status] of Object.entries(sub.statuses)) {

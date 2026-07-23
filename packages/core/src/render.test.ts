@@ -46,6 +46,43 @@ function memoryFs(files: Record<string, string>): FilesystemLike {
 }
 
 describe("render (end-to-end)", () => {
+  it("throws on a declared file source whose file is missing (no silent blank render)", async () => {
+    const template = `---
+template: true
+name: cv
+version: 1.0.0
+sources:
+  cv:
+    kind: file
+    path: data/missing.json
+---
+<h1>{{cv.name}}</h1>
+`
+    // The file source is declared but the file does not exist — this must be a
+    // LOUD failure, not a silently-blank {{cv.*}} render.
+    await expect(
+      render({ template, filesystem: memoryFs({}) })
+    ).rejects.toThrow(/data source "cv" .*did not resolve/)
+  })
+
+  it("still renders when the declared file source exists", async () => {
+    const template = `---
+template: true
+name: cv
+version: 1.0.0
+sources:
+  cv:
+    kind: file
+    path: data/cv.json
+---
+<h1>{{cv.name}}</h1>
+`
+    const fs = memoryFs({ "data/cv.json": JSON.stringify({ name: "Jérémy André" }) })
+    const result = await render({ template, filesystem: fs })
+    expect(result.statuses.cv?.status).toBe("ok")
+    expect(result.body).toContain("<h1>Jérémy André</h1>")
+  })
+
   it("renders a template with tool + static + file sources", async () => {
     registerTool("searchFlights", async (_ref, params) => {
       return { flights: [{ airline: "AF", price: "$420" }], params }

@@ -33,8 +33,45 @@ import {
   type FetchFontFaces,
   type FontMode,
 } from "@canvakit/designkit"
-import { readText } from "@canvakit/core"
+import { readText, type FilesystemLike } from "@canvakit/core"
 import { createNodeFs } from "./node-fs.js"
+
+/**
+ * Resolve an externally-supplied `dataPath` override to a frontmatter `path:`
+ * value the source resolver will actually find. Unlike the template's OWN
+ * frontmatter source (which is authored template-relative, and stays so), a
+ * caller-supplied `dataPath` is a NATURAL path — most often cwd/repo-relative
+ * — so we try it that way first (fs-root-relative, so the source resolver
+ * ignores the template's base dir), then fall back to template-relative, and
+ * THROW loudly when neither exists rather than letting the `cv` source
+ * silently yield nothing (a blank, themed-but-empty PDF).
+ *
+ * Only cwd-relative and template-relative paths are actually reachable —
+ * `createNodeFs` roots every path at the process cwd and STRIPS any leading
+ * slash before joining, so a `/`-prefixed value never escapes cwd (e.g.
+ * `/etc/x` resolves to `<cwd>/etc/x`, not the OS root). A genuine
+ * OS-absolute path outside cwd is not supported; don't claim it is.
+ */
+async function resolveDataPath(
+  fs: FilesystemLike,
+  templatePath: string,
+  dataPath: string
+): Promise<string> {
+  const stripped = dataPath.replace(/^\/+/, "")
+  // 1. cwd-relative.
+  if (await fs.exists(stripped)) return `/${stripped}`
+  // 2. Template-relative (dirname of the template + the ref).
+  const slash = templatePath.lastIndexOf("/")
+  const templateDir = slash >= 0 ? templatePath.slice(0, slash) : ""
+  const templateRel = templateDir ? `${templateDir}/${stripped}` : stripped
+  if (await fs.exists(templateRel)) return stripped
+  throw new Error(
+    `cv dataPath not found: "${dataPath}" — looked cwd-relative ` +
+      `("${stripped}") and template-relative ("${templateRel}"). Pass a ` +
+      `cwd-relative or template-relative path to the data JSON (a leading ` +
+      `"/" does not escape cwd — OS-absolute paths outside cwd aren't supported).`
+  )
+}
 
 /**
  * Key under `PluginContext.extra` the cv plugin reads its designkit
@@ -86,7 +123,7 @@ export const cvInputSchema = z.object({
 export type CvInput = z.infer<typeof cvInputSchema>
 
 /** Build the `exportCanvas` input shared by `render` and `preview`. */
-async function buildExportInput(
+export async function buildExportInput(
   input: CvInput,
   ctx: PluginContext
 ): Promise<ExportCanvasInput> {
@@ -97,10 +134,17 @@ async function buildExportInput(
   let template = await readText(filesystem, input.templatePath)
 
   // `--data`-equivalent: rewrite the first file source's `path:` in frontmatter.
+  // Resolve the caller's override robustly (cwd/absolute/template-relative) and
+  // throw loudly if it points nowhere — never silently render blank.
   if (input.dataPath) {
+    const resolved = await resolveDataPath(
+      filesystem,
+      input.templatePath,
+      input.dataPath
+    )
     const pathRe = /(\n[ \t]*path:[ \t]*)(["']?)[^"'\n]+\2/
     if (pathRe.test(template)) {
-      template = template.replace(pathRe, `$1"${input.dataPath}"`)
+      template = template.replace(pathRe, `$1"${resolved}"`)
     }
   }
 
@@ -173,14 +217,19 @@ const refine: RefineCapability<CvInput> = {
       case "design":
         return { ...input, design: z.string().min(1).parse(edit.value) }
       case "fonts":
-        return { ...input, fonts: z.enum(["link", "embed", "none"]).parse(edit.value) }
+        return {
+          ...input,
+          fonts: z.enum(["link", "embed", "none"]).parse(edit.value),
+        }
       case "photo":
         return { ...input, photo: z.string().parse(edit.value) }
       default: {
         if (edit.path.startsWith("variables.")) {
           const key = edit.path.slice("variables.".length)
           if (key.length === 0) {
-            throw new Error(`[plugin-cv] edit path "${edit.path}" has an empty variable key`)
+            throw new Error(
+              `[plugin-cv] edit path "${edit.path}" has an empty variable key`
+            )
           }
           return {
             ...input,

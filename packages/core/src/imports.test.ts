@@ -149,6 +149,82 @@ imports:
     )
   })
 
+  it("a missing declared file source in an IMPORTED sub-template degrades (warns, no crash) — the loud throw is primary-render-only", async () => {
+    const fs = memoryFs({
+      "parts/card.canvakit.html": `---
+template: true
+sources:
+  cv: { kind: file, path: "missing.json" }
+---
+<h1>{{cv.name}}</h1>
+`,
+    })
+    const parent = `---
+template: true
+imports:
+  card: { template: "parts/card.canvakit.html" }
+---
+[{{{imports.card}}}]
+`
+    // Must NOT throw/crash the whole composed render — the sub-template's
+    // missing source degrades to a blank import + warning, same as a
+    // cycle/depth/read-error.
+    const result = await render({ template: parent, filesystem: fs })
+    expect(result.body).toContain("[]")
+    expect(
+      result.warnings.some(w =>
+        /import "card".*data source "cv".*did not resolve/.test(w)
+      )
+    ).toBe(true)
+  })
+
+  it("a missing declared file source in the TOP-LEVEL/primary render still throws loudly", async () => {
+    const template = `---
+template: true
+sources:
+  cv: { kind: file, path: "missing.json" }
+---
+<h1>{{cv.name}}</h1>
+`
+    await expect(
+      render({ template, filesystem: memoryFs({}) })
+    ).rejects.toThrow(/data source "cv" .*did not resolve/)
+  })
+
+  it("a two-level import chain (grandchild missing source) still degrades without crashing", async () => {
+    const fs = memoryFs({
+      "parts/child.canvakit.html": `---
+template: true
+imports:
+  grandchild: { template: "grandchild.canvakit.html" }
+---
+child[{{{imports.grandchild}}}]
+`,
+      "parts/grandchild.canvakit.html": `---
+template: true
+sources:
+  cv: { kind: file, path: "missing.json" }
+---
+<h1>{{cv.name}}</h1>
+`,
+    })
+    const parent = `---
+template: true
+imports:
+  child: { template: "parts/child.canvakit.html" }
+---
+[{{{imports.child}}}]
+`
+    const result = await render({ template: parent, filesystem: fs })
+    expect(result.body).toContain("child[]")
+    expect(result.body.startsWith("[child[")).toBe(true)
+    expect(
+      result.warnings.some(w =>
+        /import child:.*import "grandchild".*did not resolve/.test(w)
+      )
+    ).toBe(true)
+  })
+
   it("detects direct cycles — A imports A", async () => {
     const fs = memoryFs({
       "a.canvakit.html": `---

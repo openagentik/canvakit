@@ -18,12 +18,13 @@
  * v1 scope — documented limitations:
  *   - **Latin subset only.** Google's `css2` response emits one
  *     `@font-face` block per `unicode-range` subset (latin, latin-ext,
- *     cyrillic, vietnamese, …) per family+weight; this fetcher takes the
- *     FIRST block per family+weight (in practice, `latin`) and ignores the
- *     rest. Non-Latin glyphs (CJK, Cyrillic, …) in the rendered content
- *     would fall back to the family's system fallback, not the fetched
- *     face. Follow-up: parse `unicode-range` and pick/merge subsets by what
- *     the content actually needs.
+ *     cyrillic, vietnamese, …) per family+weight, ordered with `latin` LAST.
+ *     This fetcher parses each block's `unicode-range` and inlines the
+ *     LATIN-covering block per family+weight (via `coversBasicLatin`) — NOT
+ *     the first, which would be cyrillic and leave résumé text falling back
+ *     to a system font. Non-Latin glyphs (CJK, Cyrillic, latin-ext beyond
+ *     Latin-1, …) still fall back to the family's system fallback.
+ *     Follow-up: inline ALL subsets (multiple faces with `unicode-range`).
  *   - **User-Agent spoofing required.** The `css2` endpoint serves a
  *     DIFFERENT font container per `User-Agent` — a bare fetch would be
  *     served legacy TTF/EOT, not woff2. This fetcher sends a hardcoded
@@ -60,6 +61,28 @@ interface ParsedFontFaceBlock {
   family: string
   weight: number
   url: string
+  /** The block's `unicode-range` (empty when the face declares none). */
+  unicodeRange: string
+}
+
+/**
+ * Does a css `unicode-range` value cover U+0041 ("A") — i.e. is this the Latin
+ * subset? Google's `css2` returns one `@font-face` per subset (cyrillic-ext,
+ * cyrillic, greek, vietnamese, latin-ext, latin) and orders **latin LAST**, so
+ * "first block wins" inlines a cyrillic subset that covers almost no résumé
+ * text. A face with no declared range is treated as covering (single-subset).
+ */
+function coversBasicLatin(unicodeRange: string): boolean {
+  if (!unicodeRange) return true
+  const A = 0x41
+  for (const token of unicodeRange.split(",")) {
+    const m = token.trim().match(/^U\+([0-9A-Fa-f]+)(?:-([0-9A-Fa-f]+))?$/)
+    if (!m || m[1] === undefined) continue
+    const lo = parseInt(m[1], 16)
+    const hi = m[2] !== undefined ? parseInt(m[2], 16) : lo
+    if (A >= lo && A <= hi) return true
+  }
+  return false
 }
 
 /** Extract `{family, weight, url}` from each `@font-face { … }` block in a
@@ -74,12 +97,14 @@ function parseFontFaceBlocks(css: string): ParsedFontFaceBlock[] {
     const familyMatch = block.match(/font-family:\s*'([^']+)'/)
     const weightMatch = block.match(/font-weight:\s*(\d+)/)
     const urlMatch = block.match(/src:\s*url\(([^)]+)\)\s*format\('woff2'\)/)
+    const rangeMatch = block.match(/unicode-range:\s*([^;}]+)/)
     if (!familyMatch || !weightMatch || !urlMatch) continue
     const family = familyMatch[1]
     const url = urlMatch[1]
     const weight = Number(weightMatch[1])
     if (!family || !url || Number.isNaN(weight)) continue
-    out.push({ family, weight, url })
+    const unicodeRange = rangeMatch && rangeMatch[1] ? rangeMatch[1].trim() : ""
+    out.push({ family, weight, url, unicodeRange })
   }
   return out
 }
@@ -122,19 +147,27 @@ export function defaultGoogleFontsFetcher(): FetchFontFaces {
     const requestedKeys = new Set(
       requests.flatMap(r => r.weights.map(w => `${r.family}::${w}`))
     )
-    const seen = new Set<string>()
-    const faces: FetchedFontFace[] = []
-
+    // Pick ONE block per requested family+weight, preferring the subset that
+    // covers basic Latin (Google orders `latin` LAST, so "first wins" would
+    // inline a cyrillic subset and the résumé text would fall back to a system
+    // font). A Latin-covering block replaces a non-Latin one already chosen.
+    const chosen = new Map<string, ParsedFontFaceBlock>()
     for (const block of parseFontFaceBlocks(css)) {
       const key = `${block.family}::${block.weight}`
-      // Google may echo a broader set than requested; only the requested
-      // family+weight pairs get inlined.
       if (!requestedKeys.has(key)) continue
-      // First subset block per family+weight wins (v1: Latin-first
-      // heuristic — see the module doc comment).
-      if (seen.has(key)) continue
-      seen.add(key)
+      const existing = chosen.get(key)
+      if (
+        !existing ||
+        (!coversBasicLatin(existing.unicodeRange) &&
+          coversBasicLatin(block.unicodeRange))
+      ) {
+        chosen.set(key, block)
+      }
+    }
 
+    const faces: FetchedFontFace[] = []
+    for (const block of chosen.values()) {
+      const key = `${block.family}::${block.weight}`
       let bytes = bytesCache.get(key)
       if (!bytes) {
         try {
