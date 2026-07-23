@@ -28,7 +28,7 @@ import {
   type FilesystemLike,
 } from "@canvakit/core"
 import { designkitExtension } from "@canvakit/designkit"
-import { getBuiltinPreset } from "@agstudio/design-kit/presets"
+import { getBuiltinPreset } from "@designkit-sh/core/presets"
 
 /**
  * Hard ceiling on the JSON body. The payload mixes a template, a

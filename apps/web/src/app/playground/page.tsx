@@ -1,6 +1,6 @@
 import { promises as fs } from "node:fs"
 import * as path from "node:path"
-import { getBuiltinPresets } from "@agstudio/design-kit/presets"
+import { getBuiltinPresets } from "@designkit-sh/core/presets"
 import { getGalleryEntry, listGallery } from "@/lib/gallery"
 import { Playground } from "./playground"
 

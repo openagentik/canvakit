@@ -33,7 +33,7 @@
  * body unchanged.
  */
 
-import { toCssVars } from "@agstudio/design-kit"
+import { toCssVars } from "@designkit-sh/core"
 import type { ContextExtension, FilesystemLike } from "@canvakit/core"
 import { loadActiveDesign } from "./active-design.js"
 import { type DesignArtifact, type DesignSourceRegistry } from "./registry.js"
@@ -317,7 +317,9 @@ function fileBackedFamilies(artifact: DesignArtifact): Set<string> {
  */
 export function bytesToBase64(bytes: Uint8Array): string {
   const maybeBuffer = (
-    globalThis as { Buffer?: { from(b: Uint8Array): { toString(enc: string): string } } }
+    globalThis as {
+      Buffer?: { from(b: Uint8Array): { toString(enc: string): string } }
+    }
   ).Buffer
   if (maybeBuffer) {
     return maybeBuffer.from(bytes).toString("base64")
@@ -346,7 +348,9 @@ function manualBase64(binary: string): string {
     out += BASE64_ALPHABET[b0 >> 2]
     out += BASE64_ALPHABET[((b0 & 0x03) << 4) | (b1 >> 4)]
     out +=
-      i + 1 < binary.length ? BASE64_ALPHABET[((b1 & 0x0f) << 2) | (b2 >> 6)] : "="
+      i + 1 < binary.length
+        ? BASE64_ALPHABET[((b1 & 0x0f) << 2) | (b2 >> 6)]
+        : "="
     out += i + 2 < binary.length ? BASE64_ALPHABET[b2 & 0x3f] : "="
   }
   return out
@@ -406,7 +410,8 @@ async function buildEmbeddedFontFaces(
   const blocks: string[] = []
   for (const face of artifact.fonts) {
     if (!face.href) continue
-    const weights = face.weights && face.weights.length > 0 ? face.weights : [400]
+    const weights =
+      face.weights && face.weights.length > 0 ? face.weights : [400]
     let src: string
     if (face.href.startsWith("data:")) {
       src = `url(${face.href})`
@@ -422,8 +427,7 @@ async function buildEmbeddedFontFaces(
       try {
         const path = face.href.replace(/^\/+/, "")
         const raw = await fs.readFile(path)
-        bytes =
-          typeof raw === "string" ? new TextEncoder().encode(raw) : raw
+        bytes = typeof raw === "string" ? new TextEncoder().encode(raw) : raw
       } catch (err) {
         console.warn(
           `[canvakit-designkit] Failed to embed font "${face.family}" from "${face.href}": ${
@@ -500,7 +504,10 @@ async function resolveDeclaredOnlyEmbedFonts(
     .filter(request => !backed.has(request.family))
     .map(request => ({
       family: request.family,
-      weights: request.weights.length > 0 ? request.weights : [...DEFAULT_FONT_WEIGHTS],
+      weights:
+        request.weights.length > 0
+          ? request.weights
+          : [...DEFAULT_FONT_WEIGHTS],
     }))
   if (declaredOnly.length === 0) return { css: "", fallbackLink: "" }
 
@@ -527,8 +534,11 @@ async function resolveDeclaredOnlyEmbedFonts(
   }
 
   const resolved = fetched ?? []
-  const resolvedKey = (family: string, weight: number): string => `${family}::${weight}`
-  const resolvedSet = new Set(resolved.map(face => resolvedKey(face.family, face.weight)))
+  const resolvedKey = (family: string, weight: number): string =>
+    `${family}::${weight}`
+  const resolvedSet = new Set(
+    resolved.map(face => resolvedKey(face.family, face.weight))
+  )
 
   const missing: FamilyRequest[] = []
   for (const request of declaredOnly) {
@@ -659,11 +669,12 @@ export function designkitExtension(
     let fontLinkBlock = ""
     if (fontMode === "embed") {
       const fileBacked = await buildEmbeddedFontFaces(artifact, filesystem)
-      const { css: fetchedCss, fallbackLink } = await resolveDeclaredOnlyEmbedFonts(
-        artifact,
-        tokens,
-        options.fetchFontFaces
-      )
+      const { css: fetchedCss, fallbackLink } =
+        await resolveDeclaredOnlyEmbedFonts(
+          artifact,
+          tokens,
+          options.fetchFontFaces
+        )
       fontFaces = [fileBacked, fetchedCss].filter(Boolean).join("\n")
       fontLinkBlock = fallbackLink
     } else if (fontMode === "link") {

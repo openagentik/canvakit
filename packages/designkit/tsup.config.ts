@@ -13,7 +13,8 @@ export default createTsupConfig({
   dts: true,
   external: [
     "@canvakit/core",
-    "@agstudio/design-kit",
+    "@designkit-sh/core",
+    "@designkit-sh/core/presets",
     "@tailwindcss/node",
     "tailwindcss",
   ],

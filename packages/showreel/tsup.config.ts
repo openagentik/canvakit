@@ -16,6 +16,7 @@ export default createTsupConfig({
     "@canvakit/core",
     "@canvakit/designkit",
     "@canvakit/export",
+    "@designkit-sh/core",
     "puppeteer-core",
     "zod",
   ],

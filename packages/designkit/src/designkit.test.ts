@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest"
-import { parseDesign } from "@agstudio/design-kit"
+import { parseDesign } from "@designkit-sh/core"
 import {
   _clearToolRegistry,
   render,
@@ -393,7 +393,7 @@ design: test:x
       filesystem: memoryFs({}),
       extensions: [designkitExtension({ registry, fonts: "none" })],
     })
-    expect(result.body).not.toContain("data-design-kit=\"fonts\"")
+    expect(result.body).not.toContain('data-design-kit="fonts"')
     expect(result.body).not.toContain("@font-face")
     // The :root vars are still emitted.
     expect(result.body).toContain('data-design-kit="root"')
@@ -403,7 +403,9 @@ design: test:x
     // Font bytes "ABC" → base64 "QUJD".
     const registry = fontRegistry({
       tokens: FONT_TOKENS,
-      fonts: [{ family: "Fraunces", weights: [400, 700], href: "fonts/f.woff2" }],
+      fonts: [
+        { family: "Fraunces", weights: [400, 700], href: "fonts/f.woff2" },
+      ],
     })
     const result = await render({
       template,
@@ -445,7 +447,9 @@ design: test:x
   it("embed mode warns once and skips a face whose file cannot be read (never throws)", async () => {
     const registry = fontRegistry({
       tokens: FONT_TOKENS,
-      fonts: [{ family: "Fraunces", weights: [400], href: "fonts/missing.woff2" }],
+      fonts: [
+        { family: "Fraunces", weights: [400], href: "fonts/missing.woff2" },
+      ],
     })
     const result = await render({
       template,
@@ -592,7 +596,9 @@ design: test:x
     const result = await render({
       template,
       filesystem: memoryFs({}),
-      extensions: [designkitExtension({ registry, fonts: "embed", fetchFontFaces })],
+      extensions: [
+        designkitExtension({ registry, fonts: "embed", fetchFontFaces }),
+      ],
     })
     expect(capturedRequests).toEqual([
       { family: "Fraunces", weights: [400, 500, 600, 700] },
@@ -623,7 +629,9 @@ design: test:x
     const result = await render({
       template,
       filesystem: memoryFs({}),
-      extensions: [designkitExtension({ registry, fonts: "embed", fetchFontFaces })],
+      extensions: [
+        designkitExtension({ registry, fonts: "embed", fetchFontFaces }),
+      ],
     })
     expect(result.body).toContain('data-design-kit="fonts"')
     expect(result.body).toContain("family=Fraunces")
@@ -641,7 +649,9 @@ design: test:x
     const result = await render({
       template,
       filesystem: memoryFs({ "fonts/f.woff2": "ABC" }),
-      extensions: [designkitExtension({ registry, fonts: "embed", fetchFontFaces })],
+      extensions: [
+        designkitExtension({ registry, fonts: "embed", fetchFontFaces }),
+      ],
     })
     expect(result.body).toContain("@font-face")
     expect(result.body).not.toContain('data-design-kit="fonts"')

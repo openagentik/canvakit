@@ -21,9 +21,13 @@
  * else becomes a `<link rel="stylesheet">`.
  */
 
-import { designFrontmatterSchema } from "@agstudio/design-kit"
+import { designFrontmatterSchema } from "@designkit-sh/core"
 import { render, type FilesystemLike } from "@canvakit/core"
-import { designkitExtension, DesignSourceRegistry, type DesignArtifact } from "@canvakit/designkit"
+import {
+  designkitExtension,
+  DesignSourceRegistry,
+  type DesignArtifact,
+} from "@canvakit/designkit"
 
 import type { Brand } from "../core/index.js"
 import type { SceneData, SceneTemplate } from "./registry.js"
@@ -51,7 +55,9 @@ const noopFilesystem: FilesystemLike = {
     return Promise.resolve(false)
   },
   writeFile() {
-    return Promise.reject(new Error("renderCanva: a scene canva must not write files"))
+    return Promise.reject(
+      new Error("renderCanva: a scene canva must not write files")
+    )
   },
 }
 
@@ -167,13 +173,16 @@ function renderFontFacesHead(fonts: Brand["fonts"]): string {
     const isDataUri = font.href.startsWith("data:")
     const format = isDataUri ? null : fontFaceFormat(font.href)
     if (!isDataUri && !format) {
-      linkTags.push(`<link rel="stylesheet" href="${escapeHtmlAttr(font.href)}">`)
+      linkTags.push(
+        `<link rel="stylesheet" href="${escapeHtmlAttr(font.href)}">`
+      )
       continue
     }
     const urlLiteral = `url('${cssEscape(font.href)}')`
     const src = format ? `${urlLiteral} format('${format}')` : urlLiteral
     const family = cssEscape(font.family)
-    const weights = font.weights && font.weights.length > 0 ? font.weights : [400]
+    const weights =
+      font.weights && font.weights.length > 0 ? font.weights : [400]
     for (const weight of weights) {
       faceBlocks.push(
         `@font-face { font-family: '${family}'; font-weight: ${weight}; ` +
@@ -181,7 +190,8 @@ function renderFontFacesHead(fonts: Brand["fonts"]): string {
       )
     }
   }
-  const styleBlock = faceBlocks.length > 0 ? `<style>${faceBlocks.join("\n")}</style>` : ""
+  const styleBlock =
+    faceBlocks.length > 0 ? `<style>${faceBlocks.join("\n")}</style>` : ""
   return [...linkTags, styleBlock].filter(Boolean).join("\n")
 }
 

@@ -50,8 +50,8 @@
     "prepublishOnly": "pnpm build"
   },
   "dependencies": {
-    "@agstudio/design-kit": "workspace:*",
     "@canvakit/core": "workspace:*",
+    "@designkit-sh/core": "workspace:*",
     "@tailwindcss/node": "4.3.0",
     "tailwindcss": "4.3.0"
   },

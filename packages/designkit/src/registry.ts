@@ -8,7 +8,7 @@
  *
  * Built-in schemes:
  *
- *   - `dk:<id>`        — designkit preset shipped with `@agstudio/design-kit`.
+ *   - `dk:<id>`        — designkit preset shipped with `@designkit-sh/core`.
  *                        Examples: `dk:heritage`, `dk:modern-minimal`.
  *   - `ws:<path>`      — workspace filesystem path. Accepts a leading `/`,
  *                        stripped automatically. Examples:
@@ -30,8 +30,8 @@
  *     optional `tailwindExtend` and `fonts` for richer design packs.
  */
 
-import { parseDesign, type DesignFrontmatter } from "@agstudio/design-kit"
-import { getBuiltinPreset, getBuiltinPresets } from "@agstudio/design-kit/presets"
+import { parseDesign, type DesignFrontmatter } from "@designkit-sh/core"
+import { getBuiltinPreset, getBuiltinPresets } from "@designkit-sh/core/presets"
 import {
   readText,
   type FilesystemEntry,
@@ -224,7 +224,7 @@ export class DesignSourceRegistry {
 // ── Built-in resolvers ──────────────────────────────────────────────
 
 /**
- * `dk:<preset-id>` — built-in preset from `@agstudio/design-kit/presets`.
+ * `dk:<preset-id>` — built-in preset from `@designkit-sh/core/presets`.
  */
 const dkResolver: DesignResolver = async id => {
   const preset = getBuiltinPreset(id)
@@ -290,7 +290,7 @@ const kitResolver: DesignResolver = async (slug, ctx) => {
 // ── Built-in listers ─────────────────────────────────────────────────
 
 /**
- * `dk:` lister — every built-in preset from `@agstudio/design-kit/presets`.
+ * `dk:` lister — every built-in preset from `@designkit-sh/core/presets`.
  * Zero filesystem access (presets are inlined at build time).
  */
 const dkLister: DesignLister = async () => {
