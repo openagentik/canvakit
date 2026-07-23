@@ -101,9 +101,13 @@ export {
   parseText,
   parseTsv,
   parseYaml,
+  resolveWikilinks,
+  collectAnchorSlugs,
+  slugify,
   type CsvDoc,
   type MarkdownDoc,
   type ParsedFormat,
+  type ResolveWikilinksOptions,
   type TextDoc,
 } from "./formats/index.js"
 

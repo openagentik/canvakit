@@ -7,6 +7,7 @@ import {
   parseText,
   parseTsv,
   parseYaml,
+  resolveWikilinks,
 } from "./index.js"
 
 describe("parseJson", () => {
@@ -102,6 +103,53 @@ describe("parseMd", () => {
     expect(doc.$html).toContain("<h1")
     expect(doc.$html).toContain("Heading")
     expect(doc.$html).toContain("<li>a</li>")
+  })
+
+  it("never leaks raw [[wikilinks]] into rendered HTML", () => {
+    const raw = "See [[incident-report]] and [[first-level-info-triage]]."
+    const doc = parseMd(raw) as Record<string, unknown>
+    const html = doc.$html as string
+    expect(html).not.toContain("[[")
+    expect(html).not.toContain("]]")
+    // Dangling targets degrade to de-slugified plain text.
+    expect(html).toContain("incident report")
+    expect(html).toContain("first level info triage")
+    // Raw markdown ($body) is left untouched by contract.
+    expect(doc.$body).toContain("[[incident-report]]")
+  })
+})
+
+describe("resolveWikilinks", () => {
+  it("links a wikilink whose slug matches a heading in the same doc", () => {
+    const md = "# Overview\n\nJump to [[overview]] for context."
+    const out = resolveWikilinks(md)
+    expect(out).toContain("[overview](#overview)")
+    expect(out).not.toContain("[[")
+  })
+
+  it("de-links a target that has no matching anchor → plain text", () => {
+    expect(resolveWikilinks("read [[commerce-overview]] later")).toBe(
+      "read commerce overview later"
+    )
+  })
+
+  it("honours an explicit [[slug|label]] label", () => {
+    const md = "<a id=\"ch-fit\"></a>\n\n# Fit\n\nsee [[ch-fit|the fit chapter]]"
+    const out = resolveWikilinks(md)
+    expect(out).toContain("[the fit chapter](#ch-fit)")
+  })
+
+  it("resolves against injected extra slugs", () => {
+    const out = resolveWikilinks("goto [[fashion-overview]]", {
+      extraSlugs: ["fashion-overview"],
+    })
+    expect(out).toBe("goto [fashion overview](#fashion-overview)")
+  })
+
+  it("returns input unchanged when there are no wikilinks", () => {
+    expect(resolveWikilinks("plain **markdown** only")).toBe(
+      "plain **markdown** only"
+    )
   })
 })
 

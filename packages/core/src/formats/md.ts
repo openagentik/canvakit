@@ -14,6 +14,7 @@
 
 import matter from "gray-matter"
 import { marked } from "marked"
+import { resolveWikilinks } from "./wikilinks.js"
 
 marked.setOptions({ gfm: true, breaks: false })
 
@@ -23,8 +24,14 @@ export interface MarkdownDoc {
   [frontmatterKey: string]: unknown
 }
 
+/**
+ * Render markdown body to HTML. `[[wikilink]]` targets are resolved first (see
+ * {@link resolveWikilinks}) so intra-wiki links become same-document anchors or
+ * plain text instead of leaking raw `[[…]]` brackets. `$body` keeps the raw
+ * markdown; only the rendered `$html` carries the resolved links.
+ */
 function renderHtml(body: string): string {
-  return marked.parse(body, { async: false }) as string
+  return marked.parse(resolveWikilinks(body), { async: false }) as string
 }
 
 export function parseMd(raw: string): MarkdownDoc {

@@ -66,5 +66,12 @@ export function parseByExtension(
   }
 }
 
+export {
+  resolveWikilinks,
+  collectAnchorSlugs,
+  slugify,
+  type ResolveWikilinksOptions,
+} from "./wikilinks.js"
+
 export { parseCsv, parseTsv, parseJson, parseMd, parseText, parseYaml }
 export type { CsvDoc, MarkdownDoc, TextDoc }
