@@ -70,7 +70,7 @@ export async function loadActiveDesign(
     const artifact = await registry.resolve(options.overrideDesign, ctx)
     if (artifact) return artifact
     console.warn(
-      `[canvakit-designkit] designOverride "${options.overrideDesign}" failed to resolve — falling through to lower-priority sources.`
+      `⚠️ [canvakit-designkit] design "${options.overrideDesign}" did NOT resolve — render will be UNTHEMED unless a lower-priority design source resolves instead (check the ref / path). Falling through to lower-priority sources.`
     )
   }
 
@@ -79,7 +79,7 @@ export async function loadActiveDesign(
     const artifact = await registry.resolve(options.forceDesign, ctx)
     if (artifact) return artifact
     console.warn(
-      `[canvakit-designkit] forceDesign "${options.forceDesign}" failed to resolve — falling through to lower-priority sources.`
+      `⚠️ [canvakit-designkit] design "${options.forceDesign}" did NOT resolve — render will be UNTHEMED unless a lower-priority design source resolves instead (check the ref / path). Falling through to lower-priority sources.`
     )
   }
 

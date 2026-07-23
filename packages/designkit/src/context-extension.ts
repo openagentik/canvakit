@@ -597,17 +597,31 @@ export function designkitExtension(
     const rawHint =
       typeof frontmatter.design === "string" ? frontmatter.design : undefined
     // Resolve a co-located `design:` ref relative to the template's dir.
+    // Same re-basing applies to `forceDesign` and the runtime
+    // `overrideDesign` — all three accept the same scheme-less local-ref
+    // shape, and all three are authored/passed relative to the template,
+    // not the process CWD / fs-root.
     const hint = await resolveLocalDesignHint(
       filesystem,
       meta.templatePath,
       rawHint
     )
-    const forceDesign =
+    const rawForceDesign =
       typeof frontmatter.forceDesign === "string"
         ? frontmatter.forceDesign
         : undefined
+    const forceDesign = await resolveLocalDesignHint(
+      filesystem,
+      meta.templatePath,
+      rawForceDesign
+    )
+    const overrideDesign = await resolveLocalDesignHint(
+      filesystem,
+      meta.templatePath,
+      options.overrideDesign
+    )
     const artifact = await loadActiveDesign(filesystem, {
-      overrideDesign: options.overrideDesign,
+      overrideDesign,
       forceDesign,
       hint,
       registry: options.registry,
