@@ -1,0 +1,59 @@
+{
+  "name": "@canvakit/tool",
+  "version": "0.1.0",
+  "description": "canvakit render as an agentproto primitive — the `render_deck` AIP-14 tool contract + AIP-30 builtin driver, wrapping @canvakit/export's programmatic render. A template + data + a swappable theme in, a PDF out.",
+  "keywords": [
+    "canvakit",
+    "agentproto",
+    "aip-14",
+    "aip-30",
+    "render",
+    "deck",
+    "pdf",
+    "tool"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.mjs",
+  "module": "dist/index.mjs",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "default": "./dist/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "dev": "tsup --watch",
+    "build": "tsup",
+    "clean": "rm -rf dist",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "render:deck": "node scripts/render-deck.mjs"
+  },
+  "dependencies": {
+    "@agentproto/driver": "workspace:*",
+    "@agentproto/tool": "workspace:*",
+    "@canvakit/core": "workspace:*",
+    "@canvakit/designkit": "workspace:*",
+    "@canvakit/export": "workspace:*",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@agstudio/tooling": "workspace:*",
+    "@types/node": "^25.6.2",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}
