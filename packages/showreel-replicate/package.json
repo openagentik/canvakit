@@ -1,0 +1,62 @@
+{
+  "name": "@canvakit/showreel-replicate",
+  "version": "0.1.0",
+  "description": "Replicate-backed VisualRenderer bridge for @canvakit/showreel — genImage (gpt-image-2) → uploadAnchor (Files API) → genVideo (seedance) as a pluggable 'replicate-anime' reel style, plus a RendererRegistry vending it alongside the built-in html-still and agentic styles by name.",
+  "keywords": [
+    "canvakit",
+    "showreel",
+    "replicate",
+    "bridge",
+    "extension"
+  ],
+  "homepage": "https://canvakit.sh",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/canvakit/canvakit",
+    "directory": "packages/canvakit-showreel-replicate"
+  },
+  "bugs": {
+    "url": "https://github.com/canvakit/canvakit/issues"
+  },
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.mjs",
+  "module": "dist/index.mjs",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "default": "./dist/index.mjs"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "dev": "tsup --watch",
+    "build": "tsup",
+    "clean": "rm -rf dist",
+    "check-types": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepublishOnly": "pnpm build"
+  },
+  "dependencies": {
+    "@canvakit/showreel": "workspace:*",
+    "@canvakit/showreel-agentic": "workspace:*",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@agstudio/tooling": "workspace:*",
+    "@types/node": "^25.6.2",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}
