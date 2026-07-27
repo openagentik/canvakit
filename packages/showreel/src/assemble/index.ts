@@ -26,6 +26,8 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
+import { z } from "zod"
+
 import { exportHtml, localChromeRenderer } from "@canvakit/export"
 
 import type {
@@ -106,6 +108,78 @@ function runFf(bin: "ffmpeg" | "ffprobe", args: string[]): Promise<string> {
   })
 }
 
+/** Run ffmpeg and return its STDERR (where loudnorm/volumedetect print their reports). */
+function runFfStderr(args: string[]): Promise<string> {
+  return new Promise(resolvePromise => {
+    const proc = spawn("ffmpeg", args, { stdio: ["ignore", "ignore", "pipe"] })
+    let stderr = ""
+    proc.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString()
+    })
+    proc.on("error", () => resolvePromise(""))
+    proc.on("close", () => resolvePromise(stderr))
+  })
+}
+
+/** Parse JSON without throwing — returns the value, or null on malformed input. */
+function safeJsonParse(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return null
+  }
+}
+
+/** The subset of ffmpeg loudnorm's `print_format=json` first-pass stats the second pass needs. */
+const loudnormMeasurementSchema = z.object({
+  input_i: z.string(),
+  input_tp: z.string(),
+  input_lra: z.string(),
+  input_thresh: z.string(),
+  target_offset: z.string(),
+})
+
+/**
+ * First pass of a two-pass EBU R128 loudnorm: measure a clip's loudness stats
+ * so the second pass (in the main filter graph) can apply an EXACT, linear
+ * gain to the target. Single-pass loudnorm is dynamic and imprecise
+ * clip-to-clip — the very variance that makes narration drift louder toward
+ * the end — so the accurate fix measures each clip first. Returns the ready
+ * `loudnorm=...` second-pass filter string, or the single-pass form when a
+ * clip is silent / unmeasurable (its stats come back non-finite).
+ */
+async function measuredLoudnormFilter(path: string): Promise<string> {
+  const stderr = await runFfStderr([
+    "-hide_banner",
+    "-i",
+    path,
+    "-af",
+    `${NARRATION_LOUDNORM}:print_format=json`,
+    "-f",
+    "null",
+    "-",
+  ])
+  const match = /\{[^{}]*"input_i"[^{}]*\}/.exec(stderr)
+  if (!match) return NARRATION_LOUDNORM
+  const parsed = loudnormMeasurementSchema.safeParse(safeJsonParse(match[0]))
+  if (!parsed.success) return NARRATION_LOUDNORM
+  const stats = parsed.data
+  const numbers = [
+    stats.input_i,
+    stats.input_tp,
+    stats.input_lra,
+    stats.input_thresh,
+    stats.target_offset,
+  ]
+  if (numbers.some(v => !Number.isFinite(Number.parseFloat(v))))
+    return NARRATION_LOUDNORM
+  return (
+    `${NARRATION_LOUDNORM}:measured_I=${stats.input_i}:measured_TP=${stats.input_tp}:` +
+    `measured_LRA=${stats.input_lra}:measured_thresh=${stats.input_thresh}:` +
+    `offset=${stats.target_offset}:linear=true`
+  )
+}
+
 async function ffprobeDurationMs(path: string): Promise<number> {
   const out = await runFf("ffprobe", [
     "-v",
@@ -183,7 +257,10 @@ function buildClipList(
     const span = measured.filter(i => captureItemIds.has(i.id))
     const firstStartMs = Math.min(...span.map(i => i.startMs))
     const lastEndMs = Math.max(...span.map(i => i.endMs))
-    clips.push({ path: capture.screencastPath, targetMs: lastEndMs - firstStartMs })
+    clips.push({
+      path: capture.screencastPath,
+      targetMs: lastEndMs - firstStartMs,
+    })
   }
   return clips
 }
@@ -276,31 +353,68 @@ async function concatClips(
  * 3. audio — narration placed at measured startMs + ducked music
  * ------------------------------------------------------------------ */
 
+/**
+ * EBU R128 loudness normalization applied to each narration clip so levels are
+ * consistent across the whole VO track (≈ -16 LUFS integrated, -1.5 dBTP true
+ * peak, 11 LU range) — the fix for TTS clips drifting louder toward the end.
+ */
+const NARRATION_LOUDNORM = "loudnorm=I=-16:TP=-1.5:LRA=11"
+
+/**
+ * Dynamic loudness normalization for the music bed — flattens its level over
+ * time so a bed with a built-in crescendo/swell can't ramp the whole track
+ * louder toward the end. `g=15` gives a moderate smoothing window.
+ */
+const MUSIC_DYNAUDNORM = "dynaudnorm=g=15"
+
 async function buildAudioTrack(
   audio: AudioResult,
   music: Music,
   videoDurationMs: number,
   workDir: string
 ): Promise<string> {
-  const musicDurationMs = await ffprobeDurationMs(audio.musicPath)
+  // The music bed is LOOPED (via `-stream_loop -1` on its input) and trimmed to
+  // the video's true duration, so a bed shorter than the timeline (e.g. a
+  // voice-first-length bed reused for a longer scene-first cut) never leaves
+  // trailing dead air. The fade-out therefore lands at the END of the video,
+  // not at the raw bed's length.
+  const videoDurationSec = videoDurationMs / 1000
   const fadeSec = music.fade / 1000
-  const fadeOutStartSec = Math.max(0, (musicDurationMs - music.fade) / 1000)
+  const fadeOutStartSec = Math.max(0, videoDurationSec - fadeSec)
 
-  const inputs = [...audio.narration.map(n => n.path), audio.musicPath]
   const musicIndex = audio.narration.length
 
   const filterParts: string[] = []
   const narrationLabels: string[] = []
+  // Two-pass EBU R128 loudness normalization per narration clip BEFORE
+  // placement: TTS clips vary in level clip-to-clip (the "gets louder toward
+  // the end" artefact), so each clip is measured (measuredLoudnormFilter) then
+  // brought to a common integrated loudness with an exact linear gain — the
+  // whole VO track then sits at an even level. Applied before adelay so
+  // loudnorm sees the clip's own content, not its timeline-offset silence. The
+  // music duck stays relative, applied after (below).
+  const narrationLoudnorm = await Promise.all(
+    audio.narration.map(clip => measuredLoudnormFilter(clip.path))
+  )
   audio.narration.forEach((clip, i) => {
     filterParts.push(
       `[${String(i)}:a]aformat=channel_layouts=stereo,aresample=44100,` +
+        `${narrationLoudnorm[i] ?? NARRATION_LOUDNORM},` +
         `adelay=delays=${String(clip.startMs)}:all=1[n${String(i)}]`
     )
     narrationLabels.push(`[n${String(i)}]`)
   })
 
+  // The looped music input (`-stream_loop -1`) is trimmed to the video length
+  // and its timestamps reset, so it fills the WHOLE timeline (no tail silence)
+  // regardless of the raw bed's length. dynaudnorm then flattens its level over
+  // time before ducking, so a bed with a built-in crescendo/swell (or a loop
+  // seam) can't drag the track louder toward the end. Fades + the relative duck
+  // are applied after, on the now-even, full-length bed.
   filterParts.push(
     `[${String(musicIndex)}:a]aformat=channel_layouts=stereo,aresample=44100,` +
+      `atrim=0:${String(videoDurationSec)},asetpts=N/SR/TB,` +
+      `${MUSIC_DYNAUDNORM},` +
       `afade=t=in:st=0:d=${String(fadeSec)},` +
       `afade=t=out:st=${String(fadeOutStartSec)}:d=${String(fadeSec)},` +
       `volume=${String(music.duckDb)}dB[duck]`
@@ -308,27 +422,37 @@ async function buildAudioTrack(
 
   let mixLabel: string
   if (narrationLabels.length > 0) {
+    // normalize=0 (straight sum) — NOT normalize=1. amix's normalize divides by
+    // the number of not-yet-EOF inputs, so with per-sequence clips of different
+    // lengths the divisor SHRINKS as shorter clips end, ramping the narration
+    // louder toward the end (the reported artefact). The clips don't overlap in
+    // content (each placed at its own startMs), so summing keeps every clip at
+    // its true, loudnorm'd level; `alimiter` guards the rare partial overlap
+    // from clipping without touching the even, non-overlapping body.
     filterParts.push(
       `${narrationLabels.join("")}amix=inputs=${String(narrationLabels.length)}:` +
-        `duration=longest:dropout_transition=0[narr]`
+        `normalize=0:duration=longest:dropout_transition=0,` +
+        `alimiter=level=false:limit=0.9[narr]`
     )
     filterParts.push(
-      `[narr][duck]amix=inputs=2:duration=longest:dropout_transition=0[mix]`
+      `[narr][duck]amix=inputs=2:normalize=0:duration=longest:dropout_transition=0[mix]`
     )
     mixLabel = "[mix]"
   } else {
     mixLabel = "[duck]"
   }
 
-  const videoDurationSec = videoDurationMs / 1000
   filterParts.push(
     `${mixLabel}atrim=0:${String(videoDurationSec)},asetpts=PTS-STARTPTS,` +
       `apad=whole_dur=${String(videoDurationSec)}[final]`
   )
 
+  // Narration clips play once; the music bed is `-stream_loop -1` so it repeats
+  // to cover the whole timeline (trimmed to length in the filter above).
   const outPath = join(workDir, "audio-mix.m4a")
   const args: string[] = ["-y"]
-  for (const input of inputs) args.push("-i", input)
+  for (const clip of audio.narration) args.push("-i", clip.path)
+  args.push("-stream_loop", "-1", "-i", audio.musicPath)
   args.push(
     "-filter_complex",
     filterParts.join(";"),
@@ -361,6 +485,8 @@ async function muxFinal(
     "copy",
     "-c:a",
     "aac",
+    "-movflags",
+    "+faststart",
     "-shortest",
     outPath,
   ])
@@ -396,15 +522,19 @@ function renderDeckPage(
     : ""
 
   const title = sourceItem?.kind === "scene" ? sourceItem.data.title : undefined
-  const subtitle = sourceItem?.kind === "scene" ? sourceItem.data.subtitle : undefined
-  const heading = typeof title === "string" && title.length > 0 ? title : item.id
+  const subtitle =
+    sourceItem?.kind === "scene" ? sourceItem.data.subtitle : undefined
+  const heading =
+    typeof title === "string" && title.length > 0 ? title : item.id
   const subtitleHtml =
     typeof subtitle === "string" && subtitle.length > 0
       ? `<p class="deck-page__subtitle">${escapeHtml(subtitle)}</p>`
       : ""
 
   const narrationText = sourceItem?.narration
-  const narrationMeta = narration ? ` (${String(narration.durationMs)}ms audio clip)` : ""
+  const narrationMeta = narration
+    ? ` (${String(narration.durationMs)}ms audio clip)`
+    : ""
   const narrationHtml =
     narrationText && narrationText.length > 0
       ? `<p class="deck-page__narration">&ldquo;${escapeHtml(narrationText)}&rdquo;${escapeHtml(narrationMeta)}</p>`
@@ -524,7 +654,9 @@ async function buildDeck(
  * Mux everything into the final video (CFR concat + ducked audio) and
  * export the deck PDF.
  */
-export async function assemble(input: AssembleInput): Promise<ShowreelArtifacts> {
+export async function assemble(
+  input: AssembleInput
+): Promise<ShowreelArtifacts> {
   const { measured, captures, scenes, audio, music, output, timeline } = input
 
   const outDir = resolve(process.cwd(), output.dir)

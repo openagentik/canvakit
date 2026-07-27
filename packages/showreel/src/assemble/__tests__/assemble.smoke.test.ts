@@ -12,14 +12,19 @@
  * this test's duration assertion would fail.
  */
 
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { describe, expect, it } from "vitest"
 
-import type { MeasuredTimeline, Music, Output, TimelineItem } from "../../core/index.js"
+import type {
+  MeasuredTimeline,
+  Music,
+  Output,
+  TimelineItem,
+} from "../../core/index.js"
 import type { CaptureResult } from "../../browser/index.js"
 import { findChrome } from "../../browser/index.js"
 import type { SceneResult } from "../../scenes/index.js"
@@ -37,7 +42,12 @@ function hasFfmpeg(): boolean {
 }
 
 /** A tiny solid-color mp4 of `durationMs`, via ffmpeg's lavfi color source. */
-function generateColorClip(dir: string, name: string, color: string, durationMs: number): string {
+function generateColorClip(
+  dir: string,
+  name: string,
+  color: string,
+  durationMs: number
+): string {
   const outPath = join(dir, name)
   execFileSync("ffmpeg", [
     "-y",
@@ -52,8 +62,17 @@ function generateColorClip(dir: string, name: string, color: string, durationMs:
   return outPath
 }
 
-/** A real ~durationMs sine-wave mp3 — stands in for a narration clip. */
-function generateToneMp3(dir: string, name: string, durationMs: number): string {
+/**
+ * A real ~durationMs sine-wave mp3 — stands in for a narration clip.
+ * `gainDb` deliberately skews the clip's level so the two narration inputs
+ * differ, exercising the per-clip loudnorm added to `buildAudioTrack`.
+ */
+function generateToneMp3(
+  dir: string,
+  name: string,
+  durationMs: number,
+  gainDb = 0
+): string {
   const outPath = join(dir, name)
   execFileSync("ffmpeg", [
     "-y",
@@ -63,6 +82,8 @@ function generateToneMp3(dir: string, name: string, durationMs: number): string 
     "lavfi",
     "-i",
     `sine=frequency=440:duration=${String(durationMs / 1000)}`,
+    "-af",
+    `volume=${String(gainDb)}dB`,
     "-q:a",
     "9",
     outPath,
@@ -71,7 +92,11 @@ function generateToneMp3(dir: string, name: string, durationMs: number): string 
 }
 
 /** A real silent mp3 bed of `durationMs` — stands in for the music bed. */
-function generateSilentMp3(dir: string, name: string, durationMs: number): string {
+function generateSilentMp3(
+  dir: string,
+  name: string,
+  durationMs: number
+): string {
   const outPath = join(dir, name)
   execFileSync("ffmpeg", [
     "-y",
@@ -111,7 +136,9 @@ function generateScreenshotPng(dir: string, name: string): string {
 }
 
 function ffprobe(path: string, args: string[]): string {
-  return execFileSync("ffprobe", ["-v", "error", ...args, path]).toString().trim()
+  return execFileSync("ffprobe", ["-v", "error", ...args, path])
+    .toString()
+    .trim()
 }
 
 const ffmpegAvailable = hasFfmpeg()
@@ -119,15 +146,29 @@ const chrome = findChrome()
 
 describe.skipIf(!ffmpegAvailable)("assemble (smoke)", () => {
   it("mutes into a muxed video (v+a) and a real deck PDF", async () => {
-    const fixturesDir = mkdtempSync(join(tmpdir(), "showreel-assemble-fixtures-"))
+    const fixturesDir = mkdtempSync(
+      join(tmpdir(), "showreel-assemble-fixtures-")
+    )
     const outDir = mkdtempSync(join(tmpdir(), "showreel-assemble-out-"))
 
     const sceneClip = generateColorClip(fixturesDir, "intro.mp4", "blue", 3000)
     // deliberately shorter than its 3000ms measured slot (3000ms–6000ms) —
     // exercises the pad-to-slot fix (frame-hold) in normalizeClip.
     const captureClip = generateColorClip(fixturesDir, "demo.mp4", "red", 2000)
-    const narrationIntro = generateToneMp3(fixturesDir, "narr-intro.mp3", 500)
-    const narrationDemo = generateToneMp3(fixturesDir, "narr-demo.mp3", 500)
+    // Deliberately uneven levels — a loud intro clip and a quiet demo clip —
+    // so the per-clip loudnorm in buildAudioTrack has real variance to remove.
+    const narrationIntro = generateToneMp3(
+      fixturesDir,
+      "narr-intro.mp3",
+      500,
+      0
+    )
+    const narrationDemo = generateToneMp3(
+      fixturesDir,
+      "narr-demo.mp3",
+      500,
+      -18
+    )
     const musicPath = generateSilentMp3(fixturesDir, "music.mp3", 6000)
     const screenshotPath = generateScreenshotPng(fixturesDir, "demo-shot.png")
 
@@ -177,7 +218,11 @@ describe.skipIf(!ffmpegAvailable)("assemble (smoke)", () => {
       musicPath,
     }
 
-    const music: Music = { prompt: "ambient pitch bed", duckDb: -14, fade: 2000 }
+    const music: Music = {
+      prompt: "ambient pitch bed",
+      duckDb: -14,
+      fade: 2000,
+    }
 
     const output: Output = {
       dir: outDir,
@@ -187,7 +232,15 @@ describe.skipIf(!ffmpegAvailable)("assemble (smoke)", () => {
       seed: 42,
     }
 
-    const artifacts = await assemble({ measured, captures, scenes, audio, music, output, timeline })
+    const artifacts = await assemble({
+      measured,
+      captures,
+      scenes,
+      audio,
+      music,
+      output,
+      timeline,
+    })
 
     // ── video: real v+a streams, duration around the 6s timeline ──────
     expect(existsSync(artifacts.videoPath)).toBe(true)
@@ -218,6 +271,29 @@ describe.skipIf(!ffmpegAvailable)("assemble (smoke)", () => {
     expect(durationMs).toBeGreaterThanOrEqual(6000 - TOLERANCE_MS)
     expect(durationMs).toBeLessThanOrEqual(6000 + TOLERANCE_MS)
 
+    // ── loudness: per-clip loudnorm caps true peak, so the mixed track has
+    //    headroom (no clipping) even though the intro clip was full-scale ──
+    // volumedetect writes its report to stderr — capture it via spawnSync.
+    const volumeReport = spawnSync(
+      "ffmpeg",
+      [
+        "-hide_banner",
+        "-i",
+        artifacts.videoPath,
+        "-af",
+        "volumedetect",
+        "-f",
+        "null",
+        "-",
+      ],
+      { encoding: "utf8" }
+    ).stderr
+    const maxMatch = /max_volume:\s*(-?\d+(?:\.\d+)?)\s*dB/.exec(volumeReport)
+    expect(maxMatch).not.toBeNull()
+    const maxVolumeDb = Number.parseFloat(maxMatch?.[1] ?? "1")
+    // loudnorm's TP=-1.5 dBTP limiter + the amix leave clear headroom below 0.
+    expect(maxVolumeDb).toBeLessThanOrEqual(0)
+
     // ── deck: a real file; a genuine PDF when Chrome is resolvable ─────
     expect(existsSync(artifacts.deckPath)).toBe(true)
     const deckBytes = readFileSync(artifacts.deckPath)
@@ -225,5 +301,83 @@ describe.skipIf(!ffmpegAvailable)("assemble (smoke)", () => {
     if (chrome) {
       expect(deckBytes.subarray(0, 4).toString("latin1")).toBe("%PDF")
     }
+  }, 60000)
+
+  it("loops a SHORT music bed to fill the whole timeline — no trailing dead air", async () => {
+    const fixturesDir = mkdtempSync(
+      join(tmpdir(), "showreel-assemble-loopmusic-")
+    )
+    const outDir = mkdtempSync(
+      join(tmpdir(), "showreel-assemble-loopmusic-out-")
+    )
+
+    // A 6s timeline but only a 3s music bed (the scene-first bug shape: a bed
+    // sized for a shorter cut, reused on a longer one). No narration, so the
+    // tail is music-or-nothing — the loop-extend must fill it.
+    const sceneClip = generateColorClip(fixturesDir, "scene.mp4", "blue", 6000)
+    const musicPath = generateToneMp3(fixturesDir, "music.mp3", 3000, -6)
+
+    const measured: MeasuredTimeline = [
+      { id: "scene", kind: "scene", startMs: 0, endMs: 6000 },
+    ]
+    const timeline: TimelineItem[] = [
+      {
+        kind: "scene",
+        id: "scene",
+        template: "hero-split",
+        data: { title: "T" },
+        duration: 6000,
+      },
+    ]
+    const scenes: SceneResult[] = [
+      {
+        timeline: [{ id: "scene", kind: "scene", startMs: 0, endMs: 6000 }],
+        clipPaths: [sceneClip],
+      },
+    ]
+    const audio: AudioResult = { narration: [], musicPath }
+    const music: Music = { prompt: "bed", duckDb: -14, fade: 1000 }
+    const output: Output = {
+      dir: outDir,
+      video: "loop.mp4",
+      deck: "deck.pdf",
+      res: "1080p",
+      seed: 42,
+    }
+
+    const artifacts = await assemble({
+      measured,
+      captures: [],
+      scenes,
+      audio,
+      music,
+      output,
+      timeline,
+    })
+
+    // The final second (5s–6s) — beyond the raw 3s bed — must still carry the
+    // looped music, NOT the -91 dB silence the un-looped bed left behind.
+    const tailReport = spawnSync(
+      "ffmpeg",
+      [
+        "-hide_banner",
+        "-ss",
+        "5",
+        "-i",
+        artifacts.videoPath,
+        "-af",
+        "volumedetect",
+        "-f",
+        "null",
+        "-",
+      ],
+      { encoding: "utf8" }
+    ).stderr
+    const meanMatch = /mean_volume:\s*(-?\d+(?:\.\d+)?)\s*dB/.exec(tailReport)
+    expect(meanMatch).not.toBeNull()
+    const tailMeanDb = Number.parseFloat(meanMatch?.[1] ?? "-100")
+    // Looped, ducked music sits well above digital silence; without the loop
+    // this last second would read around -91 dB.
+    expect(tailMeanDb).toBeGreaterThan(-70)
   }, 60000)
 })
