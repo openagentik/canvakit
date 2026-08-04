@@ -14,10 +14,12 @@ import type { Medium, PageSpec } from "@canvakit/core"
  * The artifact a caller wants out of a render.
  *   - html / html-zip : the document, raw or as a self-contained bundle
  *   - png / pdf       : pixels / a paginated document (needs a Chrome renderer)
+ *   - docx            : an editable Word document (pure — no browser; lawyers
+ *                       live in Word)
  *   - text            : an LLM-readable markdown/plain-text projection of the
  *                       canvas (an `llms.txt` for a canvas) — agent-facing, pure
  */
-export type ExportFormat = "html" | "html-zip" | "png" | "pdf" | "text"
+export type ExportFormat = "html" | "html-zip" | "png" | "pdf" | "docx" | "text"
 
 /** Page options for the pixel/PDF formats (passed to the Chrome renderer). */
 export interface PageOptions {

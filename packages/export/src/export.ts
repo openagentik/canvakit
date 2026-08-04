@@ -30,6 +30,7 @@ import { renderDocumentPdf } from "./document.js"
 import { resolveCover } from "./cover.js"
 import { htmlToZip } from "./zip.js"
 import { htmlToText } from "./text.js"
+import { toDocx, headerFooterText } from "./docx.js"
 import {
   applyPageCss,
   mediumDefaults,
@@ -198,6 +199,30 @@ export async function exportHtml(
         mime: "application/zip",
         filename: `${name}.zip`,
       }
+    case "docx": {
+      // Mirrors the pdf `document` composition, minus the page-number bake:
+      // the resolved cover is prepended as the first page; the running
+      // header/footer + page numbers come from the pageSpec (which the
+      // `document` medium defaults, like pdf). No TOC — Word owns pagination,
+      // so a Word-native TOC is the right tool there.
+      const doc: DocumentExportOptions | undefined =
+        opts.medium === "document" || opts.document != null
+          ? (opts.document ?? {})
+          : undefined
+      return {
+        format: "docx",
+        bytes: await toDocx(html, {
+          title: name,
+          cover: doc ? resolveCover(doc.cover, name, doc.coverSubtitle) : undefined,
+          header: headerFooterText(pageSpec?.header),
+          footer: headerFooterText(pageSpec?.footer),
+          pageNumbers: pageSpec?.pageNumbers ?? doc != null,
+          orientation: pageSpec?.orientation,
+        }),
+        mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        filename: `${name}.docx`,
+      }
+    }
     case "png": {
       const renderer = pngRenderer(opts)
       return {
