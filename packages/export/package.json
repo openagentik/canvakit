@@ -54,6 +54,7 @@
   "dependencies": {
     "@canvakit/core": "workspace:*",
     "@turbodocx/html-to-docx": "^1.22.0",
+    "juice": "^12.1.2",
     "jszip": "^3.10.1"
   },
   "optionalDependencies": {

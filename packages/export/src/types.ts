@@ -18,8 +18,18 @@ import type { Medium, PageSpec } from "@canvakit/core"
  *                       live in Word)
  *   - text            : an LLM-readable markdown/plain-text projection of the
  *                       canvas (an `llms.txt` for a canvas) — agent-facing, pure
+ *   - email-html      : the document with its `<style>` blocks inlined onto the
+ *                       elements they match (email clients strip `<style>`) —
+ *                       pure
  */
-export type ExportFormat = "html" | "html-zip" | "png" | "pdf" | "docx" | "text"
+export type ExportFormat =
+  | "html"
+  | "html-zip"
+  | "png"
+  | "pdf"
+  | "docx"
+  | "text"
+  | "email-html"
 
 /** Page options for the pixel/PDF formats (passed to the Chrome renderer). */
 export interface PageOptions {

@@ -30,6 +30,7 @@ import { renderDocumentPdf } from "./document.js"
 import { resolveCover } from "./cover.js"
 import { htmlToZip } from "./zip.js"
 import { htmlToText } from "./text.js"
+import { htmlToEmail } from "./email.js"
 import { toDocx, headerFooterText } from "./docx.js"
 import {
   applyPageCss,
@@ -191,6 +192,13 @@ export async function exportHtml(
         bytes: Buffer.from(htmlToText(html), "utf8"),
         mime: "text/markdown; charset=utf-8",
         filename: `${name}.txt`,
+      }
+    case "email-html":
+      return {
+        format: "email-html",
+        bytes: Buffer.from(htmlToEmail(html), "utf8"),
+        mime: "text/html; charset=utf-8",
+        filename: `${name}.html`,
       }
     case "html-zip":
       return {

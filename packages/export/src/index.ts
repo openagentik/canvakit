@@ -31,6 +31,7 @@ export {
 } from "./document.js"
 export { htmlToZip, extractAssetUrls } from "./zip.js"
 export { htmlToText } from "./text.js"
+export { htmlToEmail } from "./email.js"
 export {
   mediumDefaults,
   mergePageSpec,
