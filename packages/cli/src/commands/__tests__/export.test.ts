@@ -69,6 +69,32 @@ describe("canvakit export", () => {
     expect(readFileSync(out, "utf-8")).toContain("<h1>Bonjour</h1>")
   })
 
+  it("--data with an absolute path outside the template's directory tree resolves the real file", async () => {
+    // Regression test: `kind: file` source paths are workspace-root-relative
+    // (root = `cwd`), so an OS-absolute `--data` value used to get silently
+    // re-rooted under `cwd` — this file, living entirely outside `dir`, would
+    // never resolve ("file not found or unreadable") even though it exists
+    // and is readable. `--data` now bypasses the sandboxed workspace
+    // filesystem for absolute paths and reads the real file directly.
+    const outsideDir = mkdtempSync(join(tmpdir(), "export-cli-outside-"))
+    try {
+      const outsideData = join(outsideDir, "outside.json")
+      writeFileSync(outsideData, JSON.stringify({ title: "Outside" }))
+      const out = join(dir, "outside.html")
+      const code = await runExport("card.canvakit.html", {
+        vars: [],
+        output: out,
+        format: "html",
+        data: outsideData,
+        cwd: dir,
+      })
+      expect(code).toBe(0)
+      expect(readFileSync(out, "utf-8")).toContain("<h1>Outside</h1>")
+    } finally {
+      rmSync(outsideDir, { recursive: true, force: true })
+    }
+  })
+
   it("--var overrides reach the body", async () => {
     const out = join(dir, "badge.html")
     const code = await runExport("card.canvakit.html", {

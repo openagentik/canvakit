@@ -20,7 +20,11 @@
 import { promises as fs } from "node:fs"
 import * as path from "node:path"
 import chalk from "chalk"
-import { registerTool, _clearToolRegistry } from "@canvakit/core"
+import {
+  registerTool,
+  _clearToolRegistry,
+  parseByExtension,
+} from "@canvakit/core"
 import { exportCanvas, type ExportFormat } from "@canvakit/export"
 import { designkitExtension, type FontMode } from "@canvakit/designkit"
 import { createLocalFs } from "../local-fs.js"
@@ -76,16 +80,49 @@ export async function runExport(
   }
 
   // `--data path` swaps the first `file` source's `path:` in the frontmatter.
+  // `kind: file` paths are always workspace-root-relative (see
+  // `@canvakit/core`'s paths.ts) — an OS-absolute `--data` value would
+  // silently get re-rooted under `cwd` if pushed through that pipeline
+  // unchanged. So an absolute value bypasses the sandboxed workspace
+  // filesystem entirely: read + parse it directly here and swap the
+  // source to `kind: tool`, registering the parsed value under a
+  // synthetic ref (the same escape hatch `--context` already uses).
+  _clearToolRegistry()
   if (options.data) {
-    const pathRe = /(\n[ \t]*path:[ \t]*)(["']?)[^"'\n]+\2/
-    if (!pathRe.test(templateRaw)) {
+    const blockRe =
+      /(\n([ \t]*)kind:[ \t]*(["']?)file\3\n\2path:[ \t]*)(["']?)[^"'\n]+\4/
+    const match = templateRaw.match(blockRe)
+    if (!match) {
       console.error(
         chalk.yellow(
           `canvakit export: --data given but no file source \`path:\` found to override`
         )
       )
+    } else if (path.isAbsolute(options.data)) {
+      const dataPath = options.data
+      let raw: string
+      try {
+        raw = await fs.readFile(dataPath, "utf-8")
+      } catch (err) {
+        console.error(
+          chalk.red(`canvakit export: cannot read --data ${dataPath}:`),
+          err instanceof Error ? err.message : err
+        )
+        return 1
+      }
+      const parsed = parseByExtension(dataPath, raw)
+      const ref = "cli:data-override"
+      registerTool(ref, async () => parsed)
+      const indent = match[2]
+      templateRaw = templateRaw.replace(
+        blockRe,
+        `\n${indent}kind: tool\n${indent}ref: "${ref}"`
+      )
     } else {
-      templateRaw = templateRaw.replace(pathRe, `$1"${options.data}"`)
+      templateRaw = templateRaw.replace(
+        /(\n[ \t]*path:[ \t]*)(["']?)[^"'\n]+\2/,
+        `$1"${options.data}"`
+      )
     }
   }
 
@@ -119,7 +156,6 @@ export async function runExport(
   }
 
   // `--context data.json` registers a flat tool resolver per top-level key.
-  _clearToolRegistry()
   if (options.context) {
     let context: unknown
     try {
@@ -128,7 +164,9 @@ export async function runExport(
       )
     } catch (err) {
       console.error(
-        chalk.red(`canvakit export: cannot read/parse --context ${options.context}:`),
+        chalk.red(
+          `canvakit export: cannot read/parse --context ${options.context}:`
+        ),
         err instanceof Error ? err.message : err
       )
       return 1
