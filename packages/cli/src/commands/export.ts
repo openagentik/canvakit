@@ -25,6 +25,7 @@ import {
   _clearToolRegistry,
   parseByExtension,
 } from "@canvakit/core"
+import { resolvePhotoVariable } from "../photo.js"
 import { exportCanvas, type ExportFormat } from "@canvakit/export"
 import { designkitExtension, type FontMode } from "@canvakit/designkit"
 import { createLocalFs } from "../local-fs.js"
@@ -58,6 +59,12 @@ export interface ExportOptions {
    * Default `embed` — keeps the PDF self-contained.
    */
   fonts?: string
+  /**
+   * Photo as a data-URI/URL, or a file path (absolute, cwd-relative, or
+   * template-relative) to the real image — read + base64-embedded here so
+   * a dossier's data JSON doesn't need to duplicate the base64 blob.
+   */
+  photo?: string
   /**
    * Print-time shrink-to-fit for `pdf` (0.1-2, forwarded to CDP
    * `Page.printToPDF`'s `scale` — the only thing that actually moves page
@@ -160,6 +167,19 @@ export async function runExport(
       continue
     }
     variables[pair.slice(0, eq)] = parseMaybeJson(pair.slice(eq + 1))
+  }
+
+  if (options.photo) {
+    try {
+      variables.photo = await resolvePhotoVariable(
+        cwd,
+        absTemplate,
+        options.photo
+      )
+    } catch (err) {
+      console.error(chalk.red(err instanceof Error ? err.message : String(err)))
+      return 1
+    }
   }
 
   // `--context data.json` registers a flat tool resolver per top-level key.

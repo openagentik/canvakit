@@ -26,7 +26,22 @@ sources:
 ---
 <h1>{{data.title}}</h1>
 {{#badge}}<span class="badge">{{badge}}</span>{{/badge}}
+{{#photo}}<img src="{{photo}}" />{{/photo}}
 `
+
+// A minimal valid 1x1 transparent PNG (67 bytes), used to exercise real
+// file-path → base64 resolution without depending on a real asset file.
+const TINY_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAAA1BMVEX/AAAlmMK5AAAAAXRSTlM" +
+    "AQObYZgAAAApJREFUCNdjYAAAAAIAAeIhvDMAAAAASUVORK5CYII=",
+  "base64"
+)
+
+/** Undo the mustache renderer's HTML-entity escaping of `/` and `=` so a
+ * base64 data-URI substring check doesn't need to hardcode the entities. */
+function unescapeHtml(html: string): string {
+  return html.replace(/&#x2F;/g, "/").replace(/&#x3D;/g, "=")
+}
 
 describe("canvakit export", () => {
   let dir: string
@@ -111,6 +126,50 @@ describe("canvakit export", () => {
     const code = await runExport("card.canvakit.html", {
       vars: [],
       format: "pdf",
+      cwd: dir,
+    })
+    expect(code).toBe(1)
+  })
+
+  it("--photo with a data-URI passes through unchanged", async () => {
+    const out = join(dir, "photo-dataurl.html")
+    const code = await runExport("card.canvakit.html", {
+      vars: [],
+      output: out,
+      format: "html",
+      photo: "data:image/png;base64,AAAA",
+      cwd: dir,
+    })
+    expect(code).toBe(0)
+    // The mustache renderer HTML-escapes `/` and `=` in interpolated attribute
+    // values, so compare against the decoded output rather than a raw string.
+    expect(unescapeHtml(readFileSync(out, "utf-8"))).toContain(
+      'src="data:image/png;base64,AAAA"'
+    )
+  })
+
+  it("--photo with a real file path resolves to an embedded base64 data-URI", async () => {
+    writeFileSync(join(dir, "headshot.png"), TINY_PNG)
+    const out = join(dir, "photo-path.html")
+    const code = await runExport("card.canvakit.html", {
+      vars: [],
+      output: out,
+      format: "html",
+      photo: "headshot.png",
+      cwd: dir,
+    })
+    expect(code).toBe(0)
+    expect(unescapeHtml(readFileSync(out, "utf-8"))).toContain(
+      `src="data:image/png;base64,${TINY_PNG.toString("base64")}"`
+    )
+  })
+
+  it("--photo with a nonexistent file path fails loudly", async () => {
+    const code = await runExport("card.canvakit.html", {
+      vars: [],
+      output: join(dir, "photo-missing.html"),
+      format: "html",
+      photo: "does-not-exist.png",
       cwd: dir,
     })
     expect(code).toBe(1)
