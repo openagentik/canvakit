@@ -67,6 +67,7 @@ describe("cvPlugin — refine boundary (pure, no render)", () => {
       "design",
       "fonts",
       "photo",
+      "layout",
       "variables",
     ])
     expect(refine.editableScope.fields).not.toContain("dataPath")
@@ -100,6 +101,30 @@ describe("cvPlugin — refine boundary (pure, no render)", () => {
   it("apply rejects a type-mismatched value for an in-scope field", () => {
     expect(() =>
       refine.apply(baseInput, { path: "fonts", value: "woff2" })
+    ).toThrow()
+  })
+
+  it("apply sets layout.projectsPosition without touching other layout keys", () => {
+    const withStyle = refine.apply(baseInput, {
+      path: "layout.highlightsStyle",
+      value: "stats",
+    })
+    const next = refine.apply(withStyle, {
+      path: "layout.projectsPosition",
+      value: "sidebar",
+    })
+    expect(next.layout).toEqual({
+      highlightsStyle: "stats",
+      projectsPosition: "sidebar",
+    })
+  })
+
+  it("apply rejects an invalid layout enum value", () => {
+    expect(() =>
+      refine.apply(baseInput, {
+        path: "layout.projectsPosition",
+        value: "top",
+      })
     ).toThrow()
   })
 })
@@ -142,6 +167,47 @@ describe("cvPlugin — dataPath resolution (loud, no silent blank)", () => {
     expect(result.body).not.toContain(
       "AI Engineer · Fullstack Developer · Founder"
     )
+  })
+})
+
+describe("cvPlugin — photo path resolution (no render)", () => {
+  it("resolves a real relative file path to an embedded base64 data-URI", async () => {
+    const exportInput = await buildExportInput(
+      { ...baseInput, photo: "./assets/headshot-face.png" },
+      { cwd: TEMPLATE_DIR }
+    )
+    const photo = exportInput.variables?.photo
+    expect(typeof photo).toBe("string")
+    expect(photo as string).toMatch(/^data:image\/png;base64,/)
+  })
+
+  it("passes a data-URI/URL photo value through unchanged", async () => {
+    const exportInput = await buildExportInput(
+      { ...baseInput, photo: "https://example.com/me.jpg" },
+      { cwd: TEMPLATE_DIR }
+    )
+    expect(exportInput.variables?.photo).toBe("https://example.com/me.jpg")
+  })
+
+  it("throws loudly for a photo path that resolves to nothing", async () => {
+    await expect(
+      buildExportInput(
+        { ...baseInput, photo: "./assets/does-not-exist.png" },
+        { cwd: TEMPLATE_DIR }
+      )
+    ).rejects.toThrow(/photo file not found/)
+  })
+
+  it("flattens layout.* into the plain booleans the template branches on", async () => {
+    const exportInput = await buildExportInput(
+      {
+        ...baseInput,
+        layout: { projectsPosition: "sidebar", highlightsStyle: "stats" },
+      },
+      { cwd: TEMPLATE_DIR }
+    )
+    expect(exportInput.variables?.projectsInSidebar).toBe(true)
+    expect(exportInput.variables?.highlightsStatsStyle).toBe(true)
   })
 })
 

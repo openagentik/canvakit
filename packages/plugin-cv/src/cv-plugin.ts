@@ -129,8 +129,12 @@ async function resolvePhoto(
   }
 
   if (isAbsolute(photo)) {
-    const bytes = await readFileAsBase64(photo)
-    return `data:${mime};base64,${bytes}`
+    try {
+      const bytes = await readFileAsBase64(photo)
+      return `data:${mime};base64,${bytes}`
+    } catch {
+      throw new Error(`[plugin-cv] photo file not found: "${photo}"`)
+    }
   }
 
   const cwdCandidate = resolvePath(cwd, photo)
