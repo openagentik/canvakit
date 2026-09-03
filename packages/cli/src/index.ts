@@ -103,6 +103,10 @@ program
     "designkit font emission: link | embed | none (default: embed — self-contained PDF)"
   )
   .option(
+    "--photo <path>",
+    "photo as a data-URI/URL, or a file path (absolute, cwd-relative, or template-relative) to embed as base64"
+  )
+  .option(
     "--scale <factor>",
     "print-time shrink-to-fit for pdf (0.1-2, default 1) — the only thing that actually reduces page count; CSS zoom/transform never reach Chrome's print-layout pass. Falls back to a numeric `density` --var/frontmatter value when omitted, so the existing refine-loop convention keeps working."
   )
@@ -118,6 +122,7 @@ program
         plain?: boolean
         design?: string
         fonts?: string
+        photo?: string
         scale?: string
       }
     ) => {
@@ -130,6 +135,7 @@ program
         plain: opts.plain,
         design: opts.design,
         fonts: opts.fonts,
+        photo: opts.photo,
         scale: opts.scale,
       })
       process.exit(code)
