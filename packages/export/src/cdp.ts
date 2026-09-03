@@ -369,6 +369,12 @@ export function cdpChromeRenderer(
           printBackground: page.background ?? true,
           preferCSSPageSize: true,
           landscape: page.landscape ?? false,
+          // The ONLY thing that actually shrinks page count: Chrome lays out
+          // a virtual print viewport at 1/scale before fragmenting into
+          // pages, so page breaks are computed against the scaled content.
+          // CSS `zoom`/`transform` are paint-time — Chrome's print-layout
+          // pass ignores them entirely, so they never move a page break.
+          scale: page.scale ?? 1,
           displayHeaderFooter: display,
           headerTemplate: slotsTemplate(opts.header, false, pnSlot, "left"),
           footerTemplate: slotsTemplate(

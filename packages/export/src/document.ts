@@ -69,6 +69,13 @@ export interface DocumentOptions {
   tocHead?: string
   /** Chrome binary (else discovered). */
   chrome?: string
+  /**
+   * Print-time shrink-to-fit for the CONTENT pass (0.1-2, forwarded to CDP
+   * `Page.printToPDF`'s `scale`) — covers/TOC render at their normal size
+   * regardless, since the overflow this corrects is content length, not
+   * cover/TOC length.
+   */
+  scale?: number
 }
 
 export interface DocumentResult {
@@ -460,7 +467,8 @@ export async function renderDocumentPdf(
     chrome: opts.chrome,
   })
   const contentPdf = await contentRenderer.toPdf(
-    applyPageCss(contentWithIds, pageCssFor(contentSpec))
+    applyPageCss(contentWithIds, pageCssFor(contentSpec)),
+    { scale: opts.scale }
   )
 
   // 3. locate each heading's page

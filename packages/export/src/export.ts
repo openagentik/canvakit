@@ -98,10 +98,12 @@ function wantsRemoteBrowser(): boolean {
 
 /**
  * Pick the renderer for a `pdf`: an injected renderer always wins; otherwise a
- * spec asking for document chrome (running header/footer/page numbers), a
- * configured remote browser endpoint, or `CANVAKIT_RENDERER=cdp` — selects the
- * CDP renderer (the only one that can render document chrome or reach a
- * remote browser), built with those header/footer/page-number directives.
+ * spec asking for document chrome (running header/footer/page numbers), an
+ * explicit `page.scale` (print-time shrink-to-fit — only CDP's
+ * `Page.printToPDF` honours it; the CLI `--print-to-pdf` has no equivalent
+ * flag, and CSS `zoom`/`transform` never reach the print-layout pass at all),
+ * a configured remote browser endpoint, or `CANVAKIT_RENDERER=cdp` — selects
+ * the CDP renderer, built with those header/footer/page-number directives.
  * Else the env/CLI default from {@link resolveRenderer}.
  */
 function pdfRenderer(
@@ -110,7 +112,13 @@ function pdfRenderer(
 ): ChromeRenderer {
   if (opts.renderer) return opts.renderer
   const env = process.env.CANVAKIT_RENDERER?.trim().toLowerCase()
-  if (env === "cdp" || wantsDocumentChrome(pageSpec) || wantsRemoteBrowser()) {
+  const wantsScale = opts.page?.scale != null && opts.page.scale !== 1
+  if (
+    env === "cdp" ||
+    wantsDocumentChrome(pageSpec) ||
+    wantsScale ||
+    wantsRemoteBrowser()
+  ) {
     return cdpChromeRenderer({
       header: pageSpec?.header,
       footer: pageSpec?.footer,
@@ -156,7 +164,8 @@ async function exportDocumentPdf(
   html: string,
   opts: ExportOptions,
   pageSpec: PageSpec | undefined,
-  name: string
+  name: string,
+  page: PageOptions
 ): Promise<Buffer> {
   const doc: DocumentExportOptions = opts.document ?? {}
   const { bytes } = await renderDocumentPdf({
@@ -168,6 +177,7 @@ async function exportDocumentPdf(
     footer: pageSpec?.footer,
     pageSpec,
     chrome: opts.chrome,
+    scale: page.scale,
   })
   return bytes
 }
@@ -221,7 +231,9 @@ export async function exportHtml(
         format: "docx",
         bytes: await toDocx(html, {
           title: name,
-          cover: doc ? resolveCover(doc.cover, name, doc.coverSubtitle) : undefined,
+          cover: doc
+            ? resolveCover(doc.cover, name, doc.coverSubtitle)
+            : undefined,
           header: headerFooterText(pageSpec?.header),
           footer: headerFooterText(pageSpec?.footer),
           pageNumbers: pageSpec?.pageNumbers ?? doc != null,
@@ -245,7 +257,7 @@ export async function exportHtml(
       if (wantsDocument(opts, format)) {
         return {
           format: "pdf",
-          bytes: await exportDocumentPdf(html, opts, pageSpec, name),
+          bytes: await exportDocumentPdf(html, opts, pageSpec, name, page),
           mime: "application/pdf",
           filename: `${name}.pdf`,
         }

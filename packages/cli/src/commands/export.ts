@@ -58,6 +58,13 @@ export interface ExportOptions {
    * Default `embed` — keeps the PDF self-contained.
    */
   fonts?: string
+  /**
+   * Print-time shrink-to-fit for `pdf` (0.1-2, forwarded to CDP
+   * `Page.printToPDF`'s `scale` — the only thing that actually moves page
+   * breaks). Falls back to a numeric `density` var (explicit `--var` or the
+   * template's frontmatter default) when omitted.
+   */
+  scale?: string
   cwd?: string
 }
 
@@ -189,6 +196,30 @@ export async function runExport(
     return 1
   }
 
+  // Resolve the print-time shrink-to-fit scale: an explicit --scale wins;
+  // else fall back to a numeric `density` var (the refine loop's existing
+  // convention — an explicit `--var density=X` on THIS invocation only, not
+  // the template's frontmatter default, since that only merges in later
+  // inside `render()`). Only meaningful for pdf — page.scale doubles as the
+  // PNG capture resolution for other formats, so don't let an unrelated
+  // `density` value change screenshot sharpness.
+  let pdfScale: number | undefined
+  if (format === "pdf") {
+    const raw = options.scale ?? variables.density
+    const parsed = typeof raw === "string" ? Number(raw) : raw
+    if (typeof parsed === "number" && Number.isFinite(parsed)) {
+      if (parsed < 0.1 || parsed > 2) {
+        console.error(
+          chalk.red(
+            `canvakit export: scale ${parsed} out of range (must be 0.1-2)`
+          )
+        )
+        return 1
+      }
+      pdfScale = parsed
+    }
+  }
+
   const filesystem = createLocalFs(cwd)
   // Designkit bridge: honours the template's `design:` frontmatter (and
   // `--design` override), injecting the resolved token `:root` into <head> so
@@ -214,6 +245,7 @@ export async function runExport(
     {
       format: format as ExportFormat,
       ...(options.plain ? { medium: "web" as const } : {}),
+      ...(pdfScale != null ? { page: { scale: pdfScale } } : {}),
     }
   )
 

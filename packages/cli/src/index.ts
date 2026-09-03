@@ -12,7 +12,11 @@ import { runInstallMcp } from "./commands/install.js"
 import { runInit } from "./commands/init.js"
 import { runMcp } from "./commands/mcp.js"
 import { runRender } from "./commands/render.js"
-import { runSceneInit, runSceneList, runSceneValidate } from "./commands/scene.js"
+import {
+  runSceneInit,
+  runSceneList,
+  runSceneValidate,
+} from "./commands/scene.js"
 import { runShowreel } from "./commands/showreel.js"
 import type { ShowreelRenderer } from "./commands/showreel.js"
 import { runValidate } from "./commands/validate.js"
@@ -98,6 +102,10 @@ program
     "--fonts <mode>",
     "designkit font emission: link | embed | none (default: embed — self-contained PDF)"
   )
+  .option(
+    "--scale <factor>",
+    "print-time shrink-to-fit for pdf (0.1-2, default 1) — the only thing that actually reduces page count; CSS zoom/transform never reach Chrome's print-layout pass. Falls back to a numeric `density` --var/frontmatter value when omitted, so the existing refine-loop convention keeps working."
+  )
   .action(
     async (
       template: string,
@@ -110,6 +118,7 @@ program
         plain?: boolean
         design?: string
         fonts?: string
+        scale?: string
       }
     ) => {
       const code = await runExport(template, {
@@ -121,6 +130,7 @@ program
         plain: opts.plain,
         design: opts.design,
         fonts: opts.fonts,
+        scale: opts.scale,
       })
       process.exit(code)
     }
@@ -152,7 +162,9 @@ program
 
 const install = program
   .command("install")
-  .description("Register canvakit with a host (MCP server, …) instead of hand-editing config.")
+  .description(
+    "Register canvakit with a host (MCP server, …) instead of hand-editing config."
+  )
 
 install
   .command("mcp")
@@ -160,10 +172,20 @@ install
     "Register the canvakit MCP server (render / export / validate / generate_document / refine_document) with Claude Code — or print the stanza for any MCP client. Prints by default; --run executes `claude mcp add`."
   )
   .option("--client <client>", "claude | json (default claude)")
-  .option("--root <dir>", "canvakit mcp root — templates + file-sources base dir (default cwd)")
+  .option(
+    "--root <dir>",
+    "canvakit mcp root — templates + file-sources base dir (default cwd)"
+  )
   .option("--name <name>", "MCP server name (default canvakit)")
-  .option("--scope <scope>", "claude config scope: local | project | user (default project)")
-  .option("--run", "execute `claude mcp add` instead of only printing it", false)
+  .option(
+    "--scope <scope>",
+    "claude config scope: local | project | user (default project)"
+  )
+  .option(
+    "--run",
+    "execute `claude mcp add` instead of only printing it",
+    false
+  )
   .action(
     async (opts: {
       client?: string
@@ -223,7 +245,7 @@ program
   )
   .option(
     "--mode <id>",
-    "agentic renderer: adapter mode — e.g. claude-sdk gateway presets \"moonshot\"/\"openrouter\" to drive Kimi/GLM/DeepSeek through an Anthropic-compatible gateway"
+    'agentic renderer: adapter mode — e.g. claude-sdk gateway presets "moonshot"/"openrouter" to drive Kimi/GLM/DeepSeek through an Anthropic-compatible gateway'
   )
   .option(
     "--model <id>",
@@ -263,7 +285,9 @@ program
 
 const design = program
   .command("design")
-  .description("Inspect design sources available via @canvakit/designkit's DesignSourceRegistry.")
+  .description(
+    "Inspect design sources available via @canvakit/designkit's DesignSourceRegistry."
+  )
 
 design
   .command("list")
@@ -278,7 +302,9 @@ design
 
 const scene = program
   .command("scene")
-  .description("Discover, scaffold, and validate showreel scene canva (builtin + ws:).")
+  .description(
+    "Discover, scaffold, and validate showreel scene canva (builtin + ws:)."
+  )
 
 scene
   .command("list")
@@ -296,16 +322,24 @@ scene
   .description(
     "Scaffold a built-in scene canva into an editable workspace file (default: _scenes/<builtin>.md)."
   )
-  .option("--dest <path>", "workspace-relative destination path (default: _scenes/<builtin>.md)")
+  .option(
+    "--dest <path>",
+    "workspace-relative destination path (default: _scenes/<builtin>.md)"
+  )
   .option("--force", "overwrite the destination if it already exists", false)
   .action(async (builtin: string, opts: { dest?: string; force: boolean }) => {
-    const code = await runSceneInit(builtin, { dest: opts.dest, force: opts.force })
+    const code = await runSceneInit(builtin, {
+      dest: opts.dest,
+      force: opts.force,
+    })
     process.exit(code)
   })
 
 scene
   .command("validate <path>")
-  .description("Validate a workspace scene canva (ws:<path>): parse it and report its derived slots.")
+  .description(
+    "Validate a workspace scene canva (ws:<path>): parse it and report its derived slots."
+  )
   .action(async (path: string) => {
     const code = await runSceneValidate(path)
     process.exit(code)
