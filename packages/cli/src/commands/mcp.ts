@@ -26,6 +26,7 @@ import { exportCanvas, type ExportFormat } from "@canvakit/export"
 import { generate, refine, fitToPages } from "@canvakit/agent"
 import { createVisionCritic } from "@canvakit/agent/critic-vision"
 import { register as registerCvPlugin } from "@canvakit/plugin-cv"
+import { register as registerSlidesPlugin } from "@canvakit/plugin-slides"
 import { createLocalFs } from "../local-fs.js"
 
 export interface McpOptions {
@@ -34,11 +35,7 @@ export interface McpOptions {
 }
 
 /** Load a template + return the pieces the render/export libs need. */
-async function loadTemplate(
-  root: string,
-  templatePath: string,
-  data?: string
-) {
+async function loadTemplate(root: string, templatePath: string, data?: string) {
   const absTemplate = path.resolve(root, templatePath)
   let raw = await fs.readFile(absTemplate, "utf-8")
   if (data) {
@@ -69,15 +66,18 @@ function textResult(payload: unknown) {
 export function createCanvakitMcpServer(root: string): McpServer {
   const server = new McpServer({ name: "canvakit", version: "0.1.0" })
   const fsAdapter = createLocalFs(root)
-  // Make the first-party plugin types (e.g. "cv") resolvable by
+  // Make the first-party plugin types (e.g. "cv", "slides") resolvable by
   // generate_document / refine_document. New types register the same way.
   registerCvPlugin()
+  registerSlidesPlugin()
 
   server.tool(
     "render_template",
     "Render a canvakit template to its output (HTML by default). Resolves file/query sources from disk and kind:tool sources from the optional `context` fixtures.",
     {
-      template: z.string().describe("Template path (relative to the server root or absolute)."),
+      template: z
+        .string()
+        .describe("Template path (relative to the server root or absolute)."),
       variables: z
         .record(z.string(), z.unknown())
         .optional()
@@ -89,7 +89,9 @@ export function createCanvakitMcpServer(root: string): McpServer {
       data: z
         .string()
         .optional()
-        .describe("Override the first file source's path (e.g. swap language/data set)."),
+        .describe(
+          "Override the first file source's path (e.g. swap language/data set)."
+        ),
     },
     async ({ template, variables, context, data }) => {
       const { raw, relTemplate } = await loadTemplate(root, template, data)
@@ -110,12 +112,20 @@ export function createCanvakitMcpServer(root: string): McpServer {
     "export_artifact",
     "Render a canvakit template and write an artifact to a file: pdf | png | html | html-zip | text. `plain: true` skips the document cover + table-of-contents assembly (single-pass PDF, A4 geometry kept).",
     {
-      template: z.string().describe("Template path (relative to the server root or absolute)."),
-      output: z.string().describe("Output file path (relative to the server root or absolute)."),
+      template: z
+        .string()
+        .describe("Template path (relative to the server root or absolute)."),
+      output: z
+        .string()
+        .describe(
+          "Output file path (relative to the server root or absolute)."
+        ),
       format: z
         .enum(["pdf", "png", "html", "html-zip", "text"])
         .optional()
-        .describe("Artifact format. Defaults to the medium's default (pdf for document)."),
+        .describe(
+          "Artifact format. Defaults to the medium's default (pdf for document)."
+        ),
       plain: z
         .boolean()
         .optional()
@@ -125,7 +135,9 @@ export function createCanvakitMcpServer(root: string): McpServer {
       data: z
         .string()
         .optional()
-        .describe("Override the first file source's path (e.g. swap language/data set)."),
+        .describe(
+          "Override the first file source's path (e.g. swap language/data set)."
+        ),
     },
     async ({ template, output, format, plain, variables, context, data }) => {
       const { raw, relTemplate } = await loadTemplate(root, template, data)
@@ -159,8 +171,13 @@ export function createCanvakitMcpServer(root: string): McpServer {
     "validate_template",
     "Parse a canvakit template and report its identity (name/version), declared sources, and each source's resolution status against disk.",
     {
-      template: z.string().describe("Template path (relative to the server root or absolute)."),
-      data: z.string().optional().describe("Override the first file source's path before validating."),
+      template: z
+        .string()
+        .describe("Template path (relative to the server root or absolute)."),
+      data: z
+        .string()
+        .optional()
+        .describe("Override the first file source's path before validating."),
     },
     async ({ template, data }) => {
       const { raw, relTemplate } = await loadTemplate(root, template, data)
@@ -190,10 +207,14 @@ export function createCanvakitMcpServer(root: string): McpServer {
       type: z.string().describe('Plugin type key, e.g. "cv".'),
       input: z
         .record(z.string(), z.unknown())
-        .describe("The plugin's own input object (validated against its schema)."),
+        .describe(
+          "The plugin's own input object (validated against its schema)."
+        ),
       output: z
         .string()
-        .describe("Output file path (relative to the server root or absolute)."),
+        .describe(
+          "Output file path (relative to the server root or absolute)."
+        ),
     },
     async ({ type, input, output }) => {
       try {
