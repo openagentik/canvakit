@@ -1,0 +1,26 @@
+[
+  {
+    "type": "title",
+    "title": "Agentik — AI Agents for Business",
+    "subtitle": "Déployez des agents intelligents qui travaillent pour vous, 24h/24 et 7j/7",
+    "isTitle": true,
+    "isContent": false,
+    "isClosing": false
+  },
+  {
+    "type": "content",
+    "title": "Ce que nous construisons",
+    "body": "Agentik crée des agents IA autonomes pour le support client, la qualification de leads et les opérations internes.",
+    "isTitle": false,
+    "isContent": true,
+    "isClosing": false
+  },
+  {
+    "type": "closing",
+    "title": "Commencez dès aujourd'hui",
+    "body": "Réservez une démo sur agentik.ai.",
+    "isTitle": false,
+    "isContent": false,
+    "isClosing": true
+  }
+]

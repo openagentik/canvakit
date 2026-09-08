@@ -1,0 +1,26 @@
+[
+  {
+    "type": "title",
+    "title": "Agentik — AI Agents for Business",
+    "subtitle": "Deploy intelligent agents that work for you, 24/7",
+    "isTitle": true,
+    "isContent": false,
+    "isClosing": false
+  },
+  {
+    "type": "content",
+    "title": "What We Build",
+    "body": "Agentik creates autonomous AI agents that handle customer support, lead qualification, and internal operations — integrated directly with your existing tools and data sources.",
+    "isTitle": false,
+    "isContent": true,
+    "isClosing": false
+  },
+  {
+    "type": "closing",
+    "title": "Get Started Today",
+    "body": "Book a demo at agentik.ai and see how our agents can transform your workflow.",
+    "isTitle": false,
+    "isContent": false,
+    "isClosing": true
+  }
+]

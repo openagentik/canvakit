@@ -1,0 +1,138 @@
+---
+template: true
+name: slide-deck
+version: 1.0.0
+description: Agentik brand deck — designkit-token-only slides (title / content / closing).
+variables:
+  title: "Agentik — AI Agents for Business"
+sources:
+  slides:
+    kind: file
+    path: "demo-slides.data.json"
+---
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>{{title}}</title>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+
+      body {
+        font-family: var(--font-body-family, 'Poppins', sans-serif);
+        background: var(--color-background, #FFFFFF);
+        color: var(--color-ink, #0A2447);
+        margin: 0;
+        padding: 0;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      .slide {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+        width: 100vw;
+        min-height: 100vh;
+        break-inside: avoid;
+        page-break-inside: avoid;
+        padding: 3rem;
+        box-sizing: border-box;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      .brand {
+        width: 240px;
+        aspect-ratio: 1890 / 620;
+        background: var(--color-wordmark-canvas, none) center / contain no-repeat;
+        margin-bottom: 2.25rem;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      .brand-lg {
+        width: 340px;
+        margin-bottom: 3rem;
+      }
+
+      .foot-mark {
+        position: absolute;
+        left: 2rem;
+        bottom: 1.6rem;
+        width: 30px;
+        aspect-ratio: 585 / 555;
+        background: var(--color-icon-canvas, none) center / contain no-repeat;
+        opacity: 0.92;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      .slide + .slide {
+        break-before: page;
+        page-break-before: always;
+      }
+
+      .brand {
+        width: 300px;
+        aspect-ratio: 1890 / 620;
+        background: var(--color-wordmark-canvas, none) center / contain no-repeat;
+        margin-bottom: 2.5rem;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      h1 {
+        font-family: var(--font-display-family, 'Poppins', sans-serif);
+        font-size: var(--font-display-size, 3rem);
+        font-weight: var(--font-display-weight, 700);
+        line-height: var(--font-display-line-height, 1.08);
+        letter-spacing: var(--font-display-letter-spacing, -0.02em);
+        color: var(--color-accent, #5586C8);
+        margin-bottom: 0.75rem;
+        max-width: 48rem;
+      }
+
+      p {
+        font-family: var(--font-body-family, 'Poppins', sans-serif);
+        font-size: var(--font-body-size, 1rem);
+        line-height: var(--font-body-line-height, 1.6);
+        color: var(--color-ink-muted, #3E5B80);
+        max-width: 36rem;
+      }
+
+      .subtitle {
+        font-family: var(--font-h2-family, 'Poppins', sans-serif);
+        font-size: 1.35rem;
+        line-height: 1.5;
+        color: var(--color-ink-muted, #3E5B80);
+        max-width: 32rem;
+      }
+
+      .footer {
+        position: fixed;
+        bottom: 0.75rem;
+        right: 1rem;
+        font-size: 0.65rem;
+        color: var(--color-ink-faint, #6C84A3);
+        font-family: var(--font-caption-family, 'Poppins', sans-serif);
+      }
+    </style>
+  </head>
+  <body>
+    {{#slides}}
+    <div class="slide">
+      {{#isTitle}}<div class="brand brand-lg" role="img" aria-label="Agentik"></div>{{/isTitle}}
+      {{#isClosing}}<div class="brand" role="img" aria-label="Agentik"></div>{{/isClosing}}
+      {{^isTitle}}<h1>{{title}}</h1>{{/isTitle}}
+      {{#subtitle}}<p class="subtitle">{{subtitle}}</p>{{/subtitle}}
+      {{#body}}<p>{{body}}</p>{{/body}}
+      {{#isContent}}<div class="foot-mark" role="img" aria-label="Agentik mark"></div>{{/isContent}}
+    </div>
+    {{/slides}}
+    <div class="footer">{{title}}</div>
+  </body>
+</html>
