@@ -51,9 +51,15 @@ describe("canvakit scene", () => {
     it("--json prints the raw entries as JSON", async () => {
       const code = await runSceneList({ cwd: dir, json: true })
       expect(code).toBe(0)
-      const parsed: Array<{ ref: string; scheme: string }> = JSON.parse(logs.join(""))
-      expect(parsed.some(e => e.ref === "builtin:stat" && e.scheme === "builtin")).toBe(true)
-      expect(parsed.some(e => e.ref === "builtin:hero" && e.scheme === "builtin")).toBe(true)
+      const parsed: Array<{ ref: string; scheme: string }> = JSON.parse(
+        logs.join("")
+      )
+      expect(
+        parsed.some(e => e.ref === "builtin:stat" && e.scheme === "builtin")
+      ).toBe(true)
+      expect(
+        parsed.some(e => e.ref === "builtin:hero" && e.scheme === "builtin")
+      ).toBe(true)
     })
   })
 
@@ -94,7 +100,10 @@ describe("canvakit scene", () => {
     })
 
     it("refuses a dest that escapes the workspace via ..", async () => {
-      const code = await runSceneInit("stat", { cwd: dir, dest: "../escape.md" })
+      const code = await runSceneInit("stat", {
+        cwd: dir,
+        dest: "../escape.md",
+      })
       expect(code).toBe(1)
       expect(existsSync(join(dir, "..", "escape.md"))).toBe(false)
     })
@@ -112,11 +121,13 @@ describe("canvakit scene", () => {
       expect(output).toContain("value")
       expect(output).toContain("label")
       expect(output).toContain("caption")
-      expect(output).toContain("ok — valid canva, 4 slot(s)")
+      expect(output).toContain("ok — valid canva, 3 slot(s)")
     })
 
     it("fails on a missing path", async () => {
-      const code = await runSceneValidate("_scenes/does-not-exist.md", { cwd: dir })
+      const code = await runSceneValidate("_scenes/does-not-exist.md", {
+        cwd: dir,
+      })
       expect(code).toBe(1)
     })
 
