@@ -76,9 +76,12 @@ export async function buildExportInput(
       input.dataPath
     )
     const pathRe = /(\n[ \t]*path:[ \t]*)(["']?)[^"'\n]+\2/
-    if (pathRe.test(template)) {
-      template = template.replace(pathRe, `$1"${resolved}"`)
+    if (!pathRe.test(template)) {
+      throw new Error(
+        `dataPath set but no "path:" frontmatter line to rewrite in ${input.templatePath}`
+      )
     }
+    template = template.replace(pathRe, `$1"${resolved}"`)
   }
 
   const variables: Record<string, unknown> = { ...(input.variables ?? {}) }
