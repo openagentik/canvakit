@@ -27,6 +27,7 @@ import { generate, refine, fitToPages } from "@canvakit/agent"
 import { createVisionCritic } from "@canvakit/agent/critic-vision"
 import { register as registerCvPlugin } from "@canvakit/plugin-cv"
 import { register as registerSlidesPlugin } from "@canvakit/plugin-slides"
+import { register as registerTemplateDocumentPlugin } from "@canvakit/plugin-template-document"
 import { createLocalFs } from "../local-fs.js"
 
 export interface McpOptions {
@@ -66,10 +67,12 @@ function textResult(payload: unknown) {
 export function createCanvakitMcpServer(root: string): McpServer {
   const server = new McpServer({ name: "canvakit", version: "0.1.0" })
   const fsAdapter = createLocalFs(root)
-  // Make the first-party plugin types (e.g. "cv", "slides") resolvable by
-  // generate_document / refine_document. New types register the same way.
+  // Make the first-party plugin types (e.g. "cv", "slides", "template_document")
+  // resolvable by generate_document / refine_document. New types register the
+  // same way.
   registerCvPlugin()
   registerSlidesPlugin()
+  registerTemplateDocumentPlugin()
 
   server.tool(
     "render_template",
