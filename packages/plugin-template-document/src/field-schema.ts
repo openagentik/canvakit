@@ -4,6 +4,14 @@
  * "footer" concept: a cover is just the first `section` (its fields are
  * `blank`s like Subject/Candidate Name), and a running footer is a
  * branding constant in the renderer, not authored input.
+ *
+ * Every fillable primitive also accepts an optional PRE-FILLED value so the
+ * same template renders either as a blank worksheet (value absent — dotted
+ * lines / empty boxes, for a student to complete by hand) or as a filled
+ * document (value present — the agent's generated content set on the same
+ * ruled layout). Filled rendering never changes the structure: a filled
+ * `blank` still sits on its dotted lines, a checked box is still the same
+ * box. `hint` is static by design and takes no value.
  */
 
 import { z } from "zod"
@@ -14,6 +22,7 @@ export const blankFieldSchema = z.object({
   label: z.string(),
   lines: z.number().int().positive().default(1),
   hint: z.string().optional(),
+  value: z.string().optional(),
 })
 
 export const checkboxGroupFieldSchema = z.object({
@@ -22,6 +31,7 @@ export const checkboxGroupFieldSchema = z.object({
   label: z.string(),
   options: z.array(z.string()).min(1),
   allowOther: z.boolean().default(false),
+  checked: z.array(z.string()).optional(),
 })
 
 export const tableFieldSchema = z.object({
@@ -30,6 +40,7 @@ export const tableFieldSchema = z.object({
   label: z.string().optional(),
   headers: z.array(z.string()).min(1),
   rows: z.number().int().positive(),
+  values: z.array(z.array(z.string())).optional(),
 })
 
 export const hintFieldSchema = z.object({
@@ -45,6 +56,8 @@ export const imagePlaceholderFieldSchema = z.object({
   captionLabel: z.string().default("Caption"),
   descriptionLabel: z.string().optional(),
   src: z.string().url().optional(),
+  caption: z.string().optional(),
+  description: z.string().optional(),
 })
 
 export const fieldSchema = z.discriminatedUnion("type", [
@@ -74,3 +87,14 @@ export const templateDocumentInputSchema = z.object({
 export type Field = z.infer<typeof fieldSchema>
 export type Section = z.infer<typeof sectionSchema>
 export type TemplateDocumentInput = z.infer<typeof templateDocumentInputSchema>
+
+/** The fillable patch a caller may set on one field, keyed by its `id`. */
+export const fieldValuePatchSchema = z.object({
+  value: z.string().optional(),
+  checked: z.array(z.string()).optional(),
+  values: z.array(z.array(z.string())).optional(),
+  caption: z.string().optional(),
+  description: z.string().optional(),
+})
+
+export type FieldValuePatch = z.infer<typeof fieldValuePatchSchema>

@@ -44,10 +44,20 @@ function escapeHtml(s: string): string {
     .replace(/"/g, "&quot;")
 }
 
-function renderBlankLines(lines: number): string {
+function renderBlankLines(lines: number, value?: string): string {
+  // A filled value flows onto the same ruled lines: one rendered line per
+  // source line, padded with empty rules up to the template's `lines` so a
+  // short answer still shows the remaining writing space.
+  const filledLines = value ? value.split("\n") : []
+  const total = Math.max(lines, filledLines.length)
   const rows: string[] = []
-  for (let i = 0; i < lines; i++) {
-    rows.push(`<div class="blank-line"></div>`)
+  for (let i = 0; i < total; i++) {
+    const text = filledLines[i]
+    rows.push(
+      text !== undefined
+        ? `<div class="blank-line filled">${escapeHtml(text)}</div>`
+        : `<div class="blank-line"></div>`
+    )
   }
   return `<div class="blank-lines">${rows.join("\n")}</div>`
 }
@@ -56,7 +66,7 @@ function renderBlank(field: Extract<Field, { type: "blank" }>): string {
   const parts: string[] = [
     `<div class="field field-blank">`,
     `<div class="field-label">${escapeHtml(field.label)}</div>`,
-    renderBlankLines(field.lines),
+    renderBlankLines(field.lines, field.value),
   ]
   if (field.hint) {
     parts.push(`<p class="field-hint">${escapeHtml(field.hint)}</p>`)
@@ -68,15 +78,30 @@ function renderBlank(field: Extract<Field, { type: "blank" }>): string {
 function renderCheckboxGroup(
   field: Extract<Field, { type: "checkbox_group" }>
 ): string {
+  const checked = new Set(field.checked ?? [])
+  const box = (isChecked: boolean) =>
+    `<span class="checkbox-box${isChecked ? " checked" : ""}"></span>`
   const options = field.options
     .map(
       opt =>
-        `<span class="checkbox-option"><span class="checkbox-box"></span>${escapeHtml(opt)}</span>`
+        `<span class="checkbox-option">${box(checked.has(opt))}${escapeHtml(opt)}</span>`
     )
     .join("\n")
-  const other = field.allowOther
-    ? `<span class="checkbox-option checkbox-other"><span class="checkbox-box"></span>Other: <span class="inline-blank"></span></span>`
-    : ""
+  // A checked entry naming no declared option rides the "Other:" slot,
+  // rendered as a filled Other line — the author's data is ground truth once
+  // a value exists, `allowOther` only governs the blank form.
+  const otherValues = [...checked].filter(opt => !field.options.includes(opt))
+  const other =
+    otherValues.length > 0
+      ? otherValues
+          .map(
+            v =>
+              `<span class="checkbox-option checkbox-other">${box(true)}Other: ${escapeHtml(v)}</span>`
+          )
+          .join("\n")
+      : field.allowOther
+        ? `<span class="checkbox-option checkbox-other"><span class="checkbox-box"></span>Other: <span class="inline-blank"></span></span>`
+        : ""
   return `<div class="field field-checkbox-group">
 <div class="field-label">${escapeHtml(field.label)}</div>
 <div class="checkbox-row">
@@ -89,10 +114,19 @@ ${other}
 function renderTable(field: Extract<Field, { type: "table" }>): string {
   const ths = field.headers.map(h => `<th>${escapeHtml(h)}</th>`).join("")
   const emptyCells = field.headers.map(() => `<td>&nbsp;</td>`).join("")
-  const rows = Array.from(
-    { length: field.rows },
-    () => `<tr>${emptyCells}</tr>`
-  ).join("\n")
+  // Filled values replace the empty grid row-for-row: each provided row is
+  // padded to the header count, and the grid grows past `rows` if the data
+  // needs more space (the template's count is a floor, not a ceiling).
+  const filled = field.values ?? []
+  const rowCount = Math.max(field.rows, filled.length)
+  const rows = Array.from({ length: rowCount }, (_, i) => {
+    const row = filled[i]
+    if (!row) return `<tr>${emptyCells}</tr>`
+    const cells = field.headers
+      .map((_header, c) => `<td>${escapeHtml(row[c] ?? "") || "&nbsp;"}</td>`)
+      .join("")
+    return `<tr>${cells}</tr>`
+  }).join("\n")
   const label = field.label
     ? `<div class="field-label">${escapeHtml(field.label)}</div>`
     : ""
@@ -125,6 +159,7 @@ function renderImagePlaceholder(
       type: "blank",
       label: field.captionLabel,
       lines: 1,
+      value: field.caption,
     }),
   ]
   if (field.descriptionLabel) {
@@ -133,6 +168,7 @@ function renderImagePlaceholder(
         type: "blank",
         label: field.descriptionLabel,
         lines: 2,
+        value: field.description,
       })
     )
   }
@@ -293,6 +329,11 @@ p.doc-subtitle {
   height: 2.2em;
   border-bottom: 1.5px dotted var(--color-border, #C9C5BB);
 }
+.blank-line.filled {
+  padding-top: 0.35em;
+  border-bottom-style: solid;
+  border-bottom-color: var(--color-border, #E7E4DD);
+}
 
 .checkbox-row {
   display: flex;
@@ -310,6 +351,10 @@ p.doc-subtitle {
   height: 0.9em;
   border: 1.5px solid var(--color-ink, #1C1B22);
   flex-shrink: 0;
+}
+.checkbox-box.checked {
+  background: var(--color-ink, #1C1B22);
+  box-shadow: inset 0 0 0 0.15em var(--color-background, #FBFAF8);
 }
 .checkbox-other { gap: 0.4em; }
 .inline-blank {
@@ -366,7 +411,7 @@ td { min-height: 2em; }
 }
 .image-box img {
   max-width: 100%;
-  max-height: 10em;
+  max-height: 18em;
   object-fit: contain;
   border-radius: 6px;
 }

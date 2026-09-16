@@ -136,3 +136,161 @@ describe("refine boundary", () => {
     ).toThrow()
   })
 })
+
+describe("buildHtml — filled values", () => {
+  const documentWith = (
+    field:
+      | Extract<import("./field-schema.js").Field, { type: "blank" }>
+      | Extract<import("./field-schema.js").Field, { type: "checkbox_group" }>
+      | Extract<import("./field-schema.js").Field, { type: "table" }>
+  ): TemplateDocumentInput => ({
+    title: "Sample Fillable Form",
+    sections: [{ heading: "Cover", fields: [field] }],
+  })
+
+  it("renders a filled blank on its ruled line, padded to the template's lines", () => {
+    const html = buildHtml(
+      documentWith({
+        type: "blank",
+        label: "Subject",
+        lines: 3,
+        value: "Heritage Studies",
+      })
+    )
+    expect(html).toContain(
+      `<div class="blank-line filled">Heritage Studies</div>`
+    )
+    // Two remaining rules stay empty for hand completion.
+    expect(html.match(/<div class="blank-line"><\/div>/g)).toHaveLength(2)
+  })
+
+  it("escapes HTML in a filled blank value", () => {
+    const html = buildHtml(
+      documentWith({
+        type: "blank",
+        label: "Subject",
+        lines: 1,
+        value: "<script>",
+      })
+    )
+    expect(html).toContain("&lt;script&gt;")
+    expect(html).not.toContain("<script>")
+  })
+
+  it("splits a multi-line value across rules", () => {
+    const html = buildHtml(
+      documentWith({
+        type: "blank",
+        label: "Summary",
+        lines: 1,
+        value: "line one\nline two",
+      })
+    )
+    expect(html).toContain(`<div class="blank-line filled">line one</div>`)
+    expect(html).toContain(`<div class="blank-line filled">line two</div>`)
+  })
+
+  it("ticks only the checked checkbox options", () => {
+    const html = buildHtml(
+      documentWith({
+        type: "checkbox_group",
+        label: "Methods",
+        options: ["Observation", "Interviews"],
+        allowOther: false,
+        checked: ["Interviews"],
+      })
+    )
+    expect(html).toContain(`checkbox-box"></span>Observation`)
+    expect(html).toContain(`checkbox-box checked"></span>Interviews`)
+  })
+
+  it("renders an undeclared checked entry as a filled Other line", () => {
+    const html = buildHtml(
+      documentWith({
+        type: "checkbox_group",
+        label: "Methods",
+        options: ["Observation"],
+        allowOther: false,
+        checked: ["Focus groups"],
+      })
+    )
+    expect(html).toContain(`checkbox-box checked"></span>Other: Focus groups`)
+  })
+
+  it("fills table cells row-for-row and keeps empty rows below", () => {
+    const html = buildHtml(
+      documentWith({
+        type: "table",
+        label: "Observations",
+        headers: ["Date", "Finding"],
+        rows: 3,
+        values: [["12 Mar", "Old bridge cracked"]],
+      })
+    )
+    expect(html).toContain(
+      `<tr><td>12 Mar</td><td>Old bridge cracked</td></tr>`
+    )
+    // Two template rows remain empty.
+    expect(
+      html.match(/<tr><td>&nbsp;<\/td><td>&nbsp;<\/td><\/tr>/g)
+    ).toHaveLength(2)
+  })
+
+  it("grows the table past the template's rows when values need more", () => {
+    const html = buildHtml(
+      documentWith({
+        type: "table",
+        label: "References",
+        headers: ["Source"],
+        rows: 1,
+        values: [["a"], ["b"], ["c"]],
+      })
+    )
+    expect(html.match(/<tr>/g)).toHaveLength(4) // header + 3 filled rows
+  })
+
+  it("leaves a valueless document byte-identical to the blank render", () => {
+    const blankForm = buildHtml(
+      documentWith({ type: "blank", label: "Subject", lines: 2 })
+    )
+    const withUndefined = buildHtml(
+      documentWith({
+        type: "blank",
+        label: "Subject",
+        lines: 2,
+        value: undefined,
+      })
+    )
+    expect(withUndefined).toBe(blankForm)
+  })
+})
+
+describe("buildHtml — image_placeholder caption/description values", () => {
+  it("pre-fills the caption and description ruled lines when present", () => {
+    const html = buildHtml({
+      title: "Sample Fillable Form",
+      sections: [
+        {
+          heading: "Cover",
+          fields: [
+            {
+              type: "image_placeholder",
+              id: "stage5-photo",
+              label: "Attach photo evidence",
+              captionLabel: "Caption",
+              descriptionLabel: "Description",
+              caption: "Fig 1 — poster",
+              description: "Printed poster photographed at the workshop.",
+            },
+          ],
+        },
+      ],
+    })
+    expect(html).toContain(
+      `<div class="blank-line filled">Fig 1 — poster</div>`
+    )
+    expect(html).toContain(
+      `<div class="blank-line filled">Printed poster photographed at the workshop.</div>`
+    )
+  })
+})

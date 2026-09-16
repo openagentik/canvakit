@@ -19,9 +19,11 @@ export {
   hintFieldSchema,
   imagePlaceholderFieldSchema,
   fieldSchema,
+  fieldValuePatchSchema,
   sectionSchema,
   templateDocumentInputSchema,
   type Field,
+  type FieldValuePatch,
   type Section,
   type TemplateDocumentInput,
 } from "./field-schema.js"
