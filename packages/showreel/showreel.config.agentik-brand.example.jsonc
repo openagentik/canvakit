@@ -1,0 +1,75 @@
+// showreel.config.agentik-brand.example.jsonc — @canvakit/showreel
+//
+// Demonstrates two things NOT covered by showreel.config.example.jsonc:
+//   1. `brand` pointed at a real, external design kit via a `ws:` ref
+//      (see README.md's "brand — using an existing design-kit .design.md").
+//      No new resolver was needed — `ws:` already takes an arbitrary
+//      filesystem path, including one that walks outside this package.
+//   2. A `clip` timeline item mounting an existing video file, trimmed to
+//      a window, cropped to fill (`fit: "cover"`).
+//
+// Invoke from this package's root (packages/showreel/) so the `../../`
+// in the brand ref lands on projects/agentik-branding/:
+//   canvakit showreel packages/showreel/showreel.config.agentik-brand.example.jsonc
+{
+  "$schema": "@canvakit/showreel/schema.json",
+
+  "target": {
+    "url": "http://localhost:5173",
+    "viewport": { "width": 1920, "height": 1080, "dpr": 2 },
+    "chromePath": "env:CHROME_PATH",
+    "readyFlag": "body[data-ready=true]"
+  },
+
+  // The Agentik house brand kit, resolved straight off disk — repo-relative,
+  // not vendored/copied into this package. Swap for "agentik-dark.design.md"
+  // for the dark-surface variant.
+  "brand": "ws:../../agentik-branding/design-kit/agentik.design.md",
+
+  "timeline": [
+    {
+      "kind": "scene",
+      "id": "intro",
+      "template": "hero-split",
+      "data": { "title": "Agentik", "subtitle": "Built for makers who ship" },
+      "duration": 3000,
+      "narration": "This is Agentik."
+    },
+    {
+      "kind": "clip",
+      "id": "b-roll",
+      "src": "footage/product-b-roll.mp4",
+      "trim": { "startMs": 2000, "endMs": 8000 },
+      "fit": "cover",
+      "narration": "A real product walkthrough, dropped straight into the montage."
+    },
+    {
+      "kind": "scene",
+      "id": "outro",
+      "template": "cta-card",
+      "data": { "title": "Agentik", "cta": "agentik.app" },
+      "duration": 3000,
+      "narration": "Try Agentik today."
+    }
+  ],
+
+  "voice": {
+    "provider": "elevenlabs",
+    "voiceId": "REPLACE_WITH_VOICE_ID",
+    "model": "eleven_multilingual_v2"
+  },
+
+  "music": {
+    "prompt": "confident corporate synth, 100bpm, no vocals",
+    "duckDb": -14,
+    "fade": 2000
+  },
+
+  "output": {
+    "dir": "./out",
+    "video": "showreel.mp4",
+    "deck": "deck.pdf",
+    "res": "1080p",
+    "seed": 42
+  }
+}
