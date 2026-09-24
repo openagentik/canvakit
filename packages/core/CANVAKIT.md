@@ -80,6 +80,7 @@ description: <string> # optional; one-liner for gallery
 author: <string> # optional; registry populates from publish identity
 # ── Rendering ─────────────────────────────────────────────────
 renderer: mustache # optional; default "mustache"
+type: email/verify-email # optional; template type for host-level resolution — see §Template resolution & overrides (v1.x)
 design: dk:heritage # optional; designkit hint — see below
 # ── Output medium (geometry + export defaults; see below) ─────
 medium: web # web | document | presentation | image (default web)
@@ -214,6 +215,58 @@ Accepted values:
 `(author, name, version)` is the canonical registry key. Templates published to
 a canvakit gallery MUST carry all three. Local / in-workspace templates MAY omit
 `author` — the identity is local to the workspace.
+
+## Template resolution & overrides (v1.x)
+
+Hosts that render canvakit templates inside a product (a mailer, a document
+service, a hub) can layer **overrides** on top of the default template set. This
+is a host-side resolution mechanism, generic over the template type; the `type:`
+frontmatter field is what makes a template addressable by it.
+
+### The `type` field
+
+`type: <string>` (optional, v1.x) identifies the template's type for host-level
+resolution, namespaced by convention `<medium>/<name>` (e.g.
+`email/verify-email`, `report/q2-summary`). It is orthogonal to the identity
+tuple `(author, name, version)`: the tuple identifies a specific published
+template, `type` identifies a _slot_ that several candidates can fill. The field
+is optional and retro-compatible — existing templates are unaffected, and
+tooling that ignores `type` keeps working.
+
+### Resolution order (highest priority first)
+
+1. **Active design kit override** — the design kit active in the host context
+   may ship its own template of the same `type`.
+2. **Namespace override** — per product / tenant namespace:
+   `templates/<ns>/<type>` (e.g. `templates/simone/email/verify-email`).
+3. **Default template** — shipped by the host package/app.
+
+First match that passes validation wins (see below); a missing candidate falls
+through silently.
+
+### Partial (graceful) overrides
+
+An override does not have to redefine the whole template:
+
+- **Tokens-only override** — the override layer provides only design tokens
+  (colors, typography, spacing); the default body renders with the override's
+  tokens. This is the cheapest, safest customization path.
+- **Body override** — the layer supplies its own body for the same `type`. An
+  overridden body MUST declare the **same required variables** as the default
+  body it replaces. The runtime validates this before rendering; if validation
+  fails (e.g. the override references a variable the default never required, so
+  callers won't be supplying it), the runtime falls back to the next lower
+  resolution level and emits a warning. It never crashes the render.
+
+Token precedence follows the ordinary layering: default tokens < namespace
+tokens < active-kit tokens. Frontmatter-declared `variables` defaults still
+apply on top as authored defaults, exactly as in §Context shape.
+
+### Versioning note
+
+This mechanism (the optional `type:` field + host-side override resolution) is a
+**minor addition to v1 (v1.x)**: purely additive, no breaking change. Templates
+without `type:` are never picked up by the override resolver at any layer.
 
 ## Data source kinds
 
