@@ -168,9 +168,27 @@ export const CaptureItemSchema = z.object({
 })
 export type CaptureItem = z.infer<typeof CaptureItemSchema>
 
+export const ClipItemSchema = z.object({
+  kind: z.literal("clip"),
+  id: z.string().min(1),
+  /** source video, absolute or relative to the config file's directory */
+  src: z.string().min(1),
+  /** optional window within `src`; each bound defaults to the full measured span */
+  trim: z
+    .object({
+      startMs: z.number().int().nonnegative().optional(),
+      endMs: z.number().int().positive().optional(),
+    })
+    .optional(),
+  fit: z.enum(["cover", "contain"]).default("cover"),
+  narration: narrationField,
+})
+export type ClipItem = z.infer<typeof ClipItemSchema>
+
 export const TimelineItemSchema = z.discriminatedUnion("kind", [
   SceneItemSchema,
   CaptureItemSchema,
+  ClipItemSchema,
 ])
 export type TimelineItem = z.infer<typeof TimelineItemSchema>
 
@@ -258,7 +276,7 @@ export type ShowreelConfig = z.infer<typeof ShowreelConfigSchema>
 export interface MeasuredTimelineItem {
   /** matches the `id` of the source ShowreelConfig timeline item */
   id: string
-  kind: "scene" | "capture"
+  kind: "scene" | "capture" | "clip"
   /** measured start offset on the master timeline, in ms */
   startMs: number
   /** measured end offset on the master timeline, in ms */
