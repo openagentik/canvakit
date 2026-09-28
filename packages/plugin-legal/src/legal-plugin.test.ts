@@ -30,7 +30,7 @@ describe("legalInputSchema", () => {
     const result = legalInputSchema.parse(MINIMAL_INPUT)
     expect(result.title).toBe("Observations of Agentik SAS")
     expect(result.parts).toHaveLength(1)
-    expect(result.parts[0].paragraphs).toHaveLength(2)
+    expect(result.parts[0]!.paragraphs).toHaveLength(2)
   })
 
   it("rejects empty title", () => {
@@ -50,7 +50,7 @@ describe("legalInputSchema", () => {
       ...MINIMAL_INPUT,
       parts: [
         {
-          ...MINIMAL_INPUT.parts[0],
+          ...MINIMAL_INPUT.parts[0]!,
           tables: [
             {
               headers: ["Regime", "Fee", "Ratio"],
@@ -64,7 +64,7 @@ describe("legalInputSchema", () => {
       ],
     }
     const result = legalInputSchema.parse(withTables)
-    expect(result.parts[0].tables).toHaveLength(1)
+    expect(result.parts[0]!.tables).toHaveLength(1)
   })
 
   it("accepts input with annexes", () => {

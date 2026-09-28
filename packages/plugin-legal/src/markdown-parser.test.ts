@@ -69,39 +69,41 @@ describe("parseMarkdownToLegalInput", () => {
 
   it("extracts two parts", () => {
     expect(result.parts).toHaveLength(2)
-    expect(result.parts[0].title).toBe("Part I -- Executive Summary")
-    expect(result.parts[1].title).toBe("Part II -- Facts and Evidence")
+    expect(result.parts[0]!.title).toBe("Part I -- Executive Summary")
+    expect(result.parts[1]!.title).toBe("Part II -- Facts and Evidence")
   })
 
   it("extracts numbered paragraphs in Part I", () => {
-    expect(result.parts[0].paragraphs).toHaveLength(3)
-    expect(result.parts[0].paragraphs![0].number).toBe(1)
-    expect(result.parts[0].paragraphs![1].number).toBe(2)
-    expect(result.parts[0].paragraphs![1].emphasis).toBe(true)
+    expect(result.parts[0]!.paragraphs).toHaveLength(3)
+    expect(result.parts[0]!.paragraphs![0]!.number).toBe(1)
+    expect(result.parts[0]!.paragraphs![1]!.number).toBe(2)
+    expect(result.parts[0]!.paragraphs![1]!.emphasis).toBe(true)
   })
 
   it("extracts sections within Part II", () => {
-    expect(result.parts[1].sections).toHaveLength(2)
-    expect(result.parts[1].sections![0].heading).toBe(
+    expect(result.parts[1]!.sections).toHaveLength(2)
+    expect(result.parts[1]!.sections![0]!.heading).toBe(
       "A. The announcements of 1 July 2026"
     )
   })
 
   it("extracts tables within sections", () => {
-    const section = result.parts[1].sections![0]
+    const section = result.parts[1]!.sections![0]!
     expect(section.tables).toHaveLength(1)
-    expect(section.tables![0].headers).toEqual(["Regime", "Fee", "Ratio"])
-    expect(section.tables![0].rows).toHaveLength(2)
+    expect(section.tables![0]!.headers).toEqual(["Regime", "Fee", "Ratio"])
+    expect(section.tables![0]!.rows).toHaveLength(2)
   })
 
   it("extracts annexes", () => {
     expect(result.annexes).toHaveLength(1)
-    expect(result.annexes![0].title).toBe("Annex A -- Verified Rate References")
-    expect(result.annexes![0].content).toContain("Meta published cards")
+    expect(result.annexes![0]!.title).toBe(
+      "Annex A -- Verified Rate References"
+    )
+    expect(result.annexes![0]!.content).toContain("Meta published cards")
   })
 
   it("extracts tables within annexes", () => {
-    expect(result.annexes![0].tables).toHaveLength(1)
-    expect(result.annexes![0].tables![0].headers).toEqual(["Market", "Rate"])
+    expect(result.annexes![0]!.tables).toHaveLength(1)
+    expect(result.annexes![0]!.tables![0]!.headers).toEqual(["Market", "Rate"])
   })
 })
