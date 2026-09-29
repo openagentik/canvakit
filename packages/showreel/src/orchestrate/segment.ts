@@ -4,15 +4,16 @@
  * `assemble.buildClipList` needs one screencast per CONTIGUOUS run of
  * `capture` items (a single `runCapture` call spans a shared live-app
  * session). This groups the declared `timeline` into maximal runs —
- * `scene` items are always singletons, `capture` items are merged with
- * their immediate `capture` neighbors — while preserving montage order.
- * Pure, zero I/O: this is planning, not execution.
+ * `scene` and `clip` items are always singletons, `capture` items are
+ * merged with their immediate `capture` neighbors — while preserving
+ * montage order. Pure, zero I/O: this is planning, not execution.
  */
 
-import type { CaptureItem, SceneItem, TimelineItem } from "../core/index.js"
+import type { CaptureItem, ClipItem, SceneItem, TimelineItem } from "../core/index.js"
 
 export type Segment =
   | { kind: "scene"; item: SceneItem; index: number }
+  | { kind: "clip"; item: ClipItem; index: number }
   | { kind: "capture"; items: CaptureItem[]; indices: number[] }
 
 export function segmentTimeline(timeline: TimelineItem[]): Segment[] {
@@ -25,6 +26,12 @@ export function segmentTimeline(timeline: TimelineItem[]): Segment[] {
 
     if (item.kind === "scene") {
       segments.push({ kind: "scene", item, index: i })
+      i += 1
+      continue
+    }
+
+    if (item.kind === "clip") {
+      segments.push({ kind: "clip", item, index: i })
       i += 1
       continue
     }

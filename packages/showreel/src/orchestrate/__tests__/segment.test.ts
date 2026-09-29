@@ -1,13 +1,13 @@
 /**
  * Pure unit tests for `segmentTimeline` — no fs/Chrome/ffmpeg, no async.
- * Asserts scenes are always singleton segments, adjacent captures merge
- * into one segment, and montage order (including original indices) survives
- * the grouping.
+ * Asserts scenes and clips are always singleton segments, adjacent captures
+ * merge into one segment, and montage order (including original indices)
+ * survives the grouping.
  */
 
 import { describe, expect, it } from "vitest"
 
-import type { CaptureItem, SceneItem, TimelineItem } from "../../core/index.js"
+import type { CaptureItem, ClipItem, SceneItem, TimelineItem } from "../../core/index.js"
 import { segmentTimeline } from "../segment.js"
 
 function scene(id: string, duration: number): SceneItem {
@@ -21,6 +21,10 @@ function capture(id: string): CaptureItem {
     record: { fps: 30, maxDuration: 20000 },
     steps: [{ action: "navigate", path: "/" }],
   }
+}
+
+function clip(id: string, src = `${id}.mp4`): ClipItem {
+  return { kind: "clip", id, src, fit: "cover" }
 }
 
 describe("segmentTimeline", () => {
@@ -75,5 +79,42 @@ describe("segmentTimeline", () => {
 
   it("returns an empty array for an empty timeline", () => {
     expect(segmentTimeline([])).toEqual([])
+  })
+
+  it("treats every clip as its own singleton segment", () => {
+    const timeline: TimelineItem[] = [clip("logo"), clip("outro")]
+
+    const segments = segmentTimeline(timeline)
+
+    expect(segments).toHaveLength(2)
+    expect(segments[0]).toEqual({ kind: "clip", item: timeline[0], index: 0 })
+    expect(segments[1]).toEqual({ kind: "clip", item: timeline[1], index: 1 })
+  })
+
+  it("splits a capture run in two when a clip sits between them", () => {
+    const demoA = capture("demoA")
+    const roll = clip("roll")
+    const demoB = capture("demoB")
+    const timeline: TimelineItem[] = [demoA, roll, demoB]
+
+    const segments = segmentTimeline(timeline)
+
+    expect(segments).toHaveLength(3)
+
+    const first = segments[0]
+    if (!first || first.kind !== "capture") {
+      throw new Error("expected the first segment to be a capture run")
+    }
+    expect(first.items).toEqual([demoA])
+    expect(first.indices).toEqual([0])
+
+    expect(segments[1]).toEqual({ kind: "clip", item: roll, index: 1 })
+
+    const last = segments[2]
+    if (!last || last.kind !== "capture") {
+      throw new Error("expected the last segment to be a capture run")
+    }
+    expect(last.items).toEqual([demoB])
+    expect(last.indices).toEqual([2])
   })
 })

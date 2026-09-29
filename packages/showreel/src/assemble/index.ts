@@ -8,7 +8,14 @@
  *   - fit each clip to its measured timeline slot (pad-by-frame-hold or
  *     trim), then concat all clips to a single CFR video (rescale to -r
  *     fps, -vsync cfr) so mux is trivial, total duration matches the
- *     master timeline, and audio never drifts
+ *     master timeline, and audio never drifts. A `clip` timeline item's
+ *     source is first cut down to its `ClipResult.trim` window (a
+ *     frame-accurate re-encode — the source may be far longer than the
+ *     window it lends the montage), THEN put through the exact same
+ *     fit-to-slot path scene/capture clips use, honouring `fit`
+ *     (`cover` crops to fill, `contain` letterboxes — scene/capture clips
+ *     always use `contain`, since their source is already produced at the
+ *     output aspect ratio).
  *   - place narration via adelay=startMs derived from the measured
  *     timeline, then amix; duck music under narration
  *   - deck PDF via @canvakit/export (headless-Chrome print-to-pdf)
@@ -40,12 +47,14 @@ import type {
 import type { CaptureResult } from "../browser/index.js"
 import { findChrome } from "../browser/index.js"
 import type { SceneResult } from "../scenes/index.js"
+import type { ClipResult } from "../clips/index.js"
 import type { AudioResult, NarrationClip } from "../audio/index.js"
 
 export interface AssembleInput {
   measured: MeasuredTimeline
   captures: CaptureResult[]
   scenes: SceneResult[]
+  clips: ClipResult[]
   audio: AudioResult
   music: Music
   output: Output
@@ -207,12 +216,17 @@ interface ClipEntry {
   path: string
   /** target playback duration, ms — the measured timeline slot this clip must fill */
   targetMs: number
+  /** cover (crop-to-fill) or contain (letterbox) against the output resolution */
+  fit: "cover" | "contain"
+  /** a `clip` item's validated source window, ms — extracted before fitting; absent for scene/capture entries (already scoped to their own content) */
+  trim?: { startMs: number; endMs: number }
 }
 
 function buildClipList(
   measured: MeasuredTimeline,
   captures: CaptureResult[],
-  scenes: SceneResult[]
+  scenes: SceneResult[],
+  clips: ClipResult[]
 ): ClipEntry[] {
   const sceneClipById = new Map<string, string>()
   for (const scene of scenes) {
@@ -227,7 +241,9 @@ function buildClipList(
     for (const item of capture.timeline) captureById.set(item.id, capture)
   }
 
-  const clips: ClipEntry[] = []
+  const clipById = new Map(clips.map(clip => [clip.id, clip]))
+
+  const entries: ClipEntry[] = []
   const emittedCaptures = new Set<CaptureResult>()
   for (const item of measured) {
     if (item.kind === "scene") {
@@ -237,7 +253,23 @@ function buildClipList(
           `assemble: no scene clip found for measured item "${item.id}"`
         )
       }
-      clips.push({ path: clip, targetMs: item.endMs - item.startMs })
+      entries.push({ path: clip, targetMs: item.endMs - item.startMs, fit: "contain" })
+      continue
+    }
+
+    if (item.kind === "clip") {
+      const clip = clipById.get(item.id)
+      if (!clip) {
+        throw new Error(
+          `assemble: no resolved clip found for measured item "${item.id}"`
+        )
+      }
+      entries.push({
+        path: clip.path,
+        targetMs: item.endMs - item.startMs,
+        fit: clip.fit,
+        trim: clip.trim,
+      })
       continue
     }
 
@@ -257,12 +289,13 @@ function buildClipList(
     const span = measured.filter(i => captureItemIds.has(i.id))
     const firstStartMs = Math.min(...span.map(i => i.startMs))
     const lastEndMs = Math.max(...span.map(i => i.endMs))
-    clips.push({
+    entries.push({
       path: capture.screencastPath,
       targetMs: lastEndMs - firstStartMs,
+      fit: "contain",
     })
   }
-  return clips
+  return entries
 }
 
 /* ------------------------------------------------------------------ *
@@ -272,20 +305,72 @@ function buildClipList(
 /** below this gap (ms) between actual and target duration, skip pad/trim entirely */
 const DURATION_EPSILON_MS = 20
 
-async function normalizeClip(
-  inputPath: string,
-  outPath: string,
-  res: Resolution,
-  targetMs: number
-): Promise<void> {
-  const actualMs = await ffprobeDurationMs(inputPath)
-  const deltaMs = targetMs - actualMs
-
-  const vf = [
+/**
+ * Scale+crop-to-cover, or scale+letterbox-to-contain, against the output
+ * resolution. `cover` (a `clip` item's default `fit`) fills the frame with
+ * no bars, cropping any overflow; `contain` never crops, padding instead —
+ * scene stills and capture screencasts always use `contain`, and since
+ * they're already produced at the output resolution/aspect ratio this path
+ * is normally a no-op for them.
+ */
+function buildFitFilter(res: Resolution, fit: "cover" | "contain"): string[] {
+  if (fit === "cover") {
+    return [
+      `scale=${res.width}:${res.height}:force_original_aspect_ratio=increase`,
+      `crop=${res.width}:${res.height}`,
+      "setsar=1",
+    ]
+  }
+  return [
     `scale=${res.width}:${res.height}:force_original_aspect_ratio=decrease`,
     `pad=${res.width}:${res.height}:(ow-iw)/2:(oh-ih)/2`,
     "setsar=1",
   ]
+}
+
+/**
+ * Cut a `clip` item's `trim` window out of its (possibly much longer)
+ * source, re-encoding for frame-accurate cuts (a stream-copy trim would
+ * snap to the nearest keyframe, drifting A/V sync). Video-only — every clip
+ * loses its audio further down `normalizeClip`'s pipeline (`-an`; see the
+ * module header), so encoding the source's audio here would be wasted work.
+ */
+async function extractClipTrim(
+  inputPath: string,
+  trim: { startMs: number; endMs: number },
+  workDir: string,
+  index: number
+): Promise<string> {
+  const outPath = join(workDir, `clip-trim-${String(index)}.mp4`)
+  await runFf("ffmpeg", [
+    "-y",
+    "-ss",
+    String(trim.startMs / 1000),
+    "-i",
+    inputPath,
+    "-t",
+    String((trim.endMs - trim.startMs) / 1000),
+    "-an",
+    "-c:v",
+    "libx264",
+    "-preset",
+    "veryfast",
+    outPath,
+  ])
+  return outPath
+}
+
+async function normalizeClip(
+  inputPath: string,
+  outPath: string,
+  res: Resolution,
+  targetMs: number,
+  fit: "cover" | "contain"
+): Promise<void> {
+  const actualMs = await ffprobeDurationMs(inputPath)
+  const deltaMs = targetMs - actualMs
+
+  const vf = buildFitFilter(res, fit)
   const args: string[] = ["-y", "-i", inputPath]
 
   if (deltaMs > DURATION_EPSILON_MS) {
@@ -322,8 +407,11 @@ async function concatClips(
 ): Promise<string> {
   const normalized: string[] = []
   for (const [i, clip] of clips.entries()) {
+    const sourcePath = clip.trim
+      ? await extractClipTrim(clip.path, clip.trim, workDir, i)
+      : clip.path
     const outPath = join(workDir, `norm-${String(i)}.mp4`)
-    await normalizeClip(clip.path, outPath, res, clip.targetMs)
+    await normalizeClip(sourcePath, outPath, res, clip.targetMs, clip.fit)
     normalized.push(outPath)
   }
 
@@ -657,7 +745,7 @@ async function buildDeck(
 export async function assemble(
   input: AssembleInput
 ): Promise<ShowreelArtifacts> {
-  const { measured, captures, scenes, audio, music, output, timeline } = input
+  const { measured, captures, scenes, clips: clipResults, audio, music, output, timeline } = input
 
   const outDir = resolve(process.cwd(), output.dir)
   mkdirSync(outDir, { recursive: true })
@@ -665,12 +753,12 @@ export async function assemble(
   const workDir = mkdtempSync(join(tmpdir(), "showreel-assemble-"))
   const resolution = resolveResolution(output.res)
 
-  const clips = buildClipList(measured, captures, scenes)
-  if (clips.length === 0) {
+  const clipEntries = buildClipList(measured, captures, scenes, clipResults)
+  if (clipEntries.length === 0) {
     throw new Error("assemble: measured timeline resolved to zero clips")
   }
 
-  const silentVideoPath = await concatClips(clips, workDir, resolution)
+  const silentVideoPath = await concatClips(clipEntries, workDir, resolution)
   const videoDurationMs = await ffprobeDurationMs(silentVideoPath)
   const audioMixPath = await buildAudioTrack(
     audio,

@@ -28,6 +28,7 @@ import type {
 import type { CaptureResult } from "../../browser/index.js"
 import { findChrome } from "../../browser/index.js"
 import type { SceneResult } from "../../scenes/index.js"
+import type { ClipResult } from "../../clips/index.js"
 import type { AudioResult } from "../../audio/index.js"
 import { assemble } from "../index.js"
 
@@ -141,6 +142,49 @@ function ffprobe(path: string, args: string[]): string {
     .trim()
 }
 
+/** A tiny real SQUARE mp4 (not the target aspect ratio) — lets `cover` vs `contain` be told apart by whether the corners stay filled or go black. */
+function generateSquareClip(
+  dir: string,
+  name: string,
+  color: string,
+  durationMs: number
+): string {
+  const outPath = join(dir, name)
+  execFileSync("ffmpeg", [
+    "-y",
+    "-loglevel",
+    "error",
+    "-f",
+    "lavfi",
+    "-i",
+    `color=c=${color}:s=240x240:d=${String(durationMs / 1000)}`,
+    outPath,
+  ])
+  return outPath
+}
+
+/** The top-left pixel's RGB, read via a raw ffmpeg frame dump (a 2x2 crop — ffmpeg rejects a 1x1 one — reading just its first pixel) — no external image lib needed. */
+function topLeftPixelRgb(videoPath: string, atSeconds: number): { r: number; g: number; b: number } {
+  const out = spawnSync("ffmpeg", [
+    "-y",
+    "-ss",
+    String(atSeconds),
+    "-i",
+    videoPath,
+    "-vf",
+    "crop=2:2:0:0",
+    "-frames:v",
+    "1",
+    "-f",
+    "rawvideo",
+    "-pix_fmt",
+    "rgb24",
+    "-",
+  ])
+  const buf = out.stdout
+  return { r: buf[0] ?? -1, g: buf[1] ?? -1, b: buf[2] ?? -1 }
+}
+
 const ffmpegAvailable = hasFfmpeg()
 const chrome = findChrome()
 
@@ -236,6 +280,7 @@ describe.skipIf(!ffmpegAvailable)("assemble (smoke)", () => {
       measured,
       captures,
       scenes,
+      clips: [],
       audio,
       music,
       output,
@@ -349,6 +394,7 @@ describe.skipIf(!ffmpegAvailable)("assemble (smoke)", () => {
       measured,
       captures: [],
       scenes,
+      clips: [],
       audio,
       music,
       output,
@@ -379,5 +425,92 @@ describe.skipIf(!ffmpegAvailable)("assemble (smoke)", () => {
     // Looped, ducked music sits well above digital silence; without the loop
     // this last second would read around -91 dB.
     expect(tailMeanDb).toBeGreaterThan(-70)
+  }, 60000)
+
+  it("trims a `clip` item to its window and crops it to fill (fit: cover), through the real ffmpeg pipeline", async () => {
+    const fixturesDir = mkdtempSync(join(tmpdir(), "showreel-assemble-clip-"))
+    const outDir = mkdtempSync(join(tmpdir(), "showreel-assemble-clip-out-"))
+
+    // A 5s SQUARE source; only its [1000ms, 3000ms) window is used.
+    const sceneClip = generateColorClip(fixturesDir, "intro.mp4", "green", 1000)
+    const sourceClip = generateSquareClip(fixturesDir, "source.mp4", "yellow", 5000)
+    const musicPath = generateSilentMp3(fixturesDir, "music.mp3", 3000)
+
+    const measured: MeasuredTimeline = [
+      { id: "intro", kind: "scene", startMs: 0, endMs: 1000 },
+      { id: "roll", kind: "clip", startMs: 1000, endMs: 3000 },
+    ]
+    const timeline: TimelineItem[] = [
+      {
+        kind: "scene",
+        id: "intro",
+        template: "hero-split",
+        data: { title: "T" },
+        duration: 1000,
+      },
+      { kind: "clip", id: "roll", src: "source.mp4", fit: "cover", trim: { startMs: 1000, endMs: 3000 } },
+    ]
+    const scenes: SceneResult[] = [
+      {
+        timeline: [{ id: "intro", kind: "scene", startMs: 0, endMs: 1000 }],
+        clipPaths: [sceneClip],
+      },
+    ]
+    const clips: ClipResult[] = [
+      { id: "roll", path: sourceClip, trim: { startMs: 1000, endMs: 3000 }, fit: "cover" },
+    ]
+    const audio: AudioResult = { narration: [], musicPath }
+    const music: Music = { prompt: "bed", duckDb: -14, fade: 200 }
+    const output: Output = {
+      dir: outDir,
+      video: "clip.mp4",
+      deck: "deck.pdf",
+      res: "720p",
+      seed: 42,
+    }
+
+    const artifacts = await assemble({
+      measured,
+      captures: [],
+      scenes,
+      clips,
+      audio,
+      music,
+      output,
+      timeline,
+    })
+
+    // Total duration: 1000ms scene + 2000ms of the clip's TRIMMED window
+    // (not the source's full 5000ms) = ~3000ms.
+    const durationMs =
+      Number.parseFloat(
+        ffprobe(artifacts.videoPath, [
+          "-show_entries",
+          "format=duration",
+          "-of",
+          "default=noprint_wrappers=1:nokey=1",
+        ])
+      ) * 1000
+    const TOLERANCE_MS = 300
+    expect(durationMs).toBeGreaterThanOrEqual(3000 - TOLERANCE_MS)
+    expect(durationMs).toBeLessThanOrEqual(3000 + TOLERANCE_MS)
+
+    // Output is 720p regardless of the square source's aspect ratio.
+    const dims = ffprobe(artifacts.videoPath, [
+      "-select_streams",
+      "v:0",
+      "-show_entries",
+      "stream=width,height",
+      "-of",
+      "csv=p=0",
+    ])
+    expect(dims.trim()).toBe("1280,720")
+
+    // `fit: cover` fills the whole 16:9 frame with the square source, cropping
+    // overflow — the top-left corner (which `contain`'s pillarbox would leave
+    // black) must still read the source's own yellow, not black padding.
+    const corner = topLeftPixelRgb(artifacts.videoPath, 1.5)
+    const isNearBlack = corner.r < 20 && corner.g < 20 && corner.b < 20
+    expect(isNearBlack).toBe(false)
   }, 60000)
 })

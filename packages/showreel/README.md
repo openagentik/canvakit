@@ -26,7 +26,7 @@ Generate a pitch **showreel** from a live web app — a single
 ```ts
 interface MeasuredTimelineItem {
   id: string              // matches the config timeline item's id
-  kind: "scene" | "capture"
+  kind: "scene" | "capture" | "clip"
   startMs: number         // measured offset on the master timeline
   endMs: number
 }
@@ -43,9 +43,62 @@ here (those belong to `CaptureResult` / `SceneResult` / `AudioResult`).
 ## Config
 
 See [`showreel.config.example.jsonc`](./showreel.config.example.jsonc).
-`timeline` is a single ordered list of heterogeneous `scene | capture`
-items (montage order == array order); item `id`s must be unique because
-they key both narration and the measured timeline.
+`timeline` is a single ordered list of heterogeneous `scene | capture |
+clip` items (montage order == array order); item `id`s must be unique
+because they key both narration and the measured timeline.
+
+### The `clip` kind
+
+Mounts an existing video file onto the timeline:
+
+```json
+{
+  "kind": "clip",
+  "id": "roll",
+  "src": "footage/roll.mp4",
+  "trim": { "startMs": 1000, "endMs": 4000 },
+  "fit": "cover",
+  "narration": "And here's the real thing, in production."
+}
+```
+
+- `src` resolves relative to the **config file's own directory** (absolute
+  paths pass through unchanged) — a clip asset travels with its config,
+  unlike a `brand` ref (see below), which resolves relative to wherever the
+  process is run from.
+- No `duration` field — a clip's length is MEASURED via `ffprobe`, never
+  declared. `trim` (both bounds optional) narrows that measured window; a
+  `trim` outside what was actually measured throws immediately, naming the
+  item id and the resolved path.
+- `fit` is `"cover"` (default — crops to fill, no bars) or `"contain"`
+  (letterboxes, never crops).
+- Like a `scene`, a `clip` is always a segmentation singleton — it breaks a
+  run of consecutive `capture` items into two separate segments.
+
+### `brand` — using an existing design-kit `.design.md`
+
+`brand` accepts an inline object, or a design ref string resolved via
+`@canvakit/designkit`'s `DesignSourceRegistry` (`dk:<preset>`, `kit:<slug>`
+→ `_design/<slug>.md`, or `ws:<path>` → any workspace file). The `ws:`
+resolver takes a plain filesystem path, so it already reaches ANY
+`.design.md` on disk that a relative path can walk to — no new scheme is
+needed to point a showreel at a design kit that lives outside the
+package's own `_design/` folder. For example, the Agentik brand kit at
+`projects/agentik-branding/design-kit/agentik.design.md` (repo-relative)
+is usable as-is:
+
+```jsonc
+// invoked from this package's root: canvakit showreel <config>
+"brand": "ws:../../agentik-branding/design-kit/agentik.design.md"
+```
+
+(`agentik-dark.design.md` sits right next to it for a dark-surface variant.)
+`ws:`/`kit:` refs resolve relative to **`process.cwd()`** when the pipeline
+runs (`runShowreelWith`'s default `fs`, or `deps.fs` if you override it) —
+not the config file's directory, unlike a `clip`'s `src` above — so the
+exact `../` count depends on where you invoke `canvakit showreel` from; the
+path above assumes the canonical invocation shown in Usage, from
+`packages/showreel/`.
 
 ## Usage
 

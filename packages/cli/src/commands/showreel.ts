@@ -26,6 +26,7 @@ import {
   renderScenesWith,
   resolveVisualRenderer,
   cachingVisualRenderer,
+  measureClip,
 } from "@canvakit/showreel"
 import { agenticVisualRenderer } from "@canvakit/showreel-agentic"
 
@@ -106,6 +107,9 @@ export async function runShowreel(
   } = {}
 ): Promise<number> {
   const abs = path.resolve(process.cwd(), configPath)
+  // `clip` timeline items resolve `src` against this — the config file's own
+  // directory, not process.cwd() (unlike a `brand` ref).
+  const configDir = path.dirname(abs)
 
   let raw: string
   try {
@@ -161,11 +165,21 @@ export async function runShowreel(
   for (const [i, item] of config.timeline.entries()) {
     const idx = chalk.dim(String(i).padStart(2, " "))
     const kind =
-      item.kind === "scene" ? chalk.magenta("scene  ") : chalk.cyan("capture")
+      item.kind === "scene"
+        ? chalk.magenta("scene  ")
+        : item.kind === "capture"
+          ? chalk.cyan("capture")
+          : chalk.yellow("clip   ")
     const detail =
       item.kind === "scene"
         ? `template=${item.template}  ${item.duration}ms`
-        : `${item.steps.length} step(s)  fps=${item.record.fps}`
+        : item.kind === "capture"
+          ? `${item.steps.length} step(s)  fps=${item.record.fps}`
+          : `src=${item.src}${
+              item.trim
+                ? `  trim=[${String(item.trim.startMs ?? 0)}, ${item.trim.endMs === undefined ? "end" : String(item.trim.endMs)}]`
+                : ""
+            }  fit=${item.fit}`
     const narration = item.narration
       ? chalk.dim(`  ♪ "${item.narration}"`)
       : ""
@@ -216,6 +230,7 @@ export async function runShowreel(
           runCapture,
           synthesizeAudio,
           assemble,
+          measureClip: (item, startOffsetMs) => measureClip(item, startOffsetMs, configDir),
           renderScenes: (items, brand, startOffsetMs) =>
             renderScenesWith(
               resolveVisualRenderer({
@@ -243,6 +258,7 @@ export async function runShowreel(
             capturedInput = input
             return assemble(input)
           },
+          measureClip: (item, startOffsetMs) => measureClip(item, startOffsetMs, configDir),
           renderScenes: async (items, brand, startOffsetMs) => {
             const item = items[0]
             const startedAtMs = performance.now()

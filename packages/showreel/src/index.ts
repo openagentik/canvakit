@@ -19,6 +19,7 @@ export * from "./templates/index.js"
 export * from "./browser/index.js"
 export * from "./renderer/index.js"
 export * from "./scenes/index.js"
+export * from "./clips/index.js"
 export * from "./audio/index.js"
 export * from "./assemble/index.js"
 

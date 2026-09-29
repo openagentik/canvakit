@@ -229,12 +229,22 @@ export function buildHtml(input: TemplateDocumentInput): string {
 <meta charset="utf-8">
 <style>
 :root {
-  --color-background: #FBFAF8;
+  /* White, deliberately. Chrome never paints the canvas background into the
+     @page margin area, so any tint here renders as a coloured band inside a
+     white frame. Zeroing the @page margin fixes the bleed but kills the
+     @bottom-* margin boxes (page numbering), which a submitted ZIMSEC script
+     needs. Warmth is carried by --color-surface and the ruling instead. */
+  --color-background: #FFFFFF;
   --color-surface: #F2F0EC;
   --color-ink: #1C1B22;
   --color-ink-muted: #6B6878;
   --color-accent: #6E56CF;
   --color-border: #E7E4DD;
+  --color-rule: #D9D5CC;
+  /* Writing-line pitch. Ruled blanks paint one rule per pitch and set
+     line-height to match, so a value that WRAPS still lands on a rule —
+     see .blank-lines. Changing this re-flows every fillable field. */
+  --rule-pitch: 2.05em;
   --font-h1-family: "Fraunces", Georgia, ui-serif, serif;
   --font-body-family: "Inter", system-ui, -apple-system, sans-serif;
 }
@@ -255,12 +265,19 @@ export function buildHtml(input: TemplateDocumentInput): string {
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; }
+/* Chrome drops background paint in print by default: without this the page
+   tint AND the ruled-line gradients vanish from the PDF. */
+*, html, body {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+/* The tint must sit on html, not just body: body's box stops at the @page
+   margin, which left the 2cm frame white against a cream content band. */
+html, body { margin: 0; padding: 0; background: var(--color-background, #FBFAF8); }
 body {
   font-family: ${fontFamily};
   font-size: ${fontSize};
   color: var(--color-ink, #1C1B22);
-  background: var(--color-background, #FBFAF8);
   line-height: 1.5;
 }
 
@@ -296,7 +313,10 @@ p.doc-subtitle {
   font-family: var(--font-h1-family, "Fraunces", Georgia, ui-serif, serif);
   font-size: 15pt;
   font-weight: 600;
-  margin: 1.5em 0 0.4em;
+  /* Every section after the first starts a page (page-break-before), where a
+     top margin stacks on the @page margin. Spacing is carried by the section
+     instead, so a page opens flush against its own margin. */
+  margin: 0 0 0.4em;
   padding-bottom: 0.2em;
   border-bottom: 1.5px solid var(--color-accent, #6E56CF);
   color: var(--color-ink, #1C1B22);
@@ -324,15 +344,25 @@ p.doc-subtitle {
   margin: 0.3em 0 0;
 }
 
-.blank-lines { display: flex; flex-direction: column; }
-.blank-line {
-  height: 2.2em;
-  border-bottom: 1.5px dotted var(--color-border, #C9C5BB);
+/* Ruled paper, not per-row borders. The rules are ONE repeating gradient on
+   the container, and every row is an exact multiple of the pitch, so a value
+   that wraps to N visual lines occupies N rules and stays on them. A
+   per-row border-bottom cannot do this: it draws one rule under a wrapped
+   two-line row, which is what made filled text float off the ruling. */
+.blank-lines {
+  display: flex;
+  flex-direction: column;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--rule-pitch) - 1.2px),
+    var(--color-rule, #D9D5CC) calc(var(--rule-pitch) - 1.2px),
+    var(--color-rule, #D9D5CC) var(--rule-pitch)
+  );
 }
-.blank-line.filled {
-  padding-top: 0.35em;
-  border-bottom-style: solid;
-  border-bottom-color: var(--color-border, #E7E4DD);
+.blank-line {
+  min-height: var(--rule-pitch);
+  line-height: var(--rule-pitch);
 }
 
 .checkbox-row {
@@ -383,7 +413,9 @@ td { min-height: 2em; }
 .standalone-hint {
   font-style: italic;
   color: var(--color-ink-muted, #6B6878);
-  margin: 0 0 1.25em 1em;
+  /* Flush left with the field labels below it — the old 1em indent made the
+     "e.g." line hang right of every label on the page. */
+  margin: 0 0 1.25em;
 }
 .hint-marker {
   font-weight: 600;

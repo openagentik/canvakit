@@ -9,12 +9,13 @@ import { describe, expect, it, vi } from "vitest"
 
 import type {
   CaptureItem,
+  ClipItem,
   MeasuredTimelineItem,
   SceneItem,
   TimelineItem,
 } from "../../core/index.js"
 import { buildMasterTimeline } from "../timeline.js"
-import type { MeasureCaptureSegment } from "../timeline.js"
+import type { MeasureCaptureSegment, MeasureClip } from "../timeline.js"
 
 function scene(id: string, duration: number): SceneItem {
   return { kind: "scene", id, template: "hero-split", data: {}, duration }
@@ -27,6 +28,21 @@ function capture(id: string): CaptureItem {
     record: { fps: 30, maxDuration: 20000 },
     steps: [{ action: "navigate", path: "/" }],
   }
+}
+
+function clip(id: string, src = `${id}.mp4`): ClipItem {
+  return { kind: "clip", id, src, fit: "cover" }
+}
+
+/** Fake `MeasureClip` — no real ffprobe — placing every clip at a fixed `durationMs`. */
+function fixedDurationMeasureClip(durationMs: number): MeasureClip {
+  return (item, startOffsetMs) =>
+    Promise.resolve({
+      id: item.id,
+      kind: "clip" as const,
+      startMs: startOffsetMs,
+      endMs: startOffsetMs + durationMs,
+    })
 }
 
 /** Measures a capture segment by giving each item a fixed `durationMs`. */
@@ -160,5 +176,74 @@ describe("buildMasterTimeline", () => {
     await expect(buildMasterTimeline(timeline, measure)).rejects.toThrow(
       /endMs \(-1\) before startMs \(0\)/
     )
+  })
+
+  describe("clip placement", () => {
+    const measure: MeasureCaptureSegment = (items, startOffsetMs) =>
+      Promise.resolve({
+        slots: items.map(item => ({
+          id: item.id,
+          kind: "capture" as const,
+          startMs: startOffsetMs,
+          endMs: startOffsetMs + 1000,
+        })),
+      })
+
+    it("places a clip between scene/capture neighbors using a FAKE measureClip (no real ffprobe)", async () => {
+      const timeline: TimelineItem[] = [
+        scene("intro", 2000),
+        clip("roll", "footage/roll.mp4"),
+        capture("demo"),
+      ]
+      const measureClip = vi.fn(fixedDurationMeasureClip(1500))
+
+      const built = await buildMasterTimeline(timeline, measure, measureClip)
+
+      expect(measureClip).toHaveBeenCalledTimes(1)
+      expect(measureClip).toHaveBeenCalledWith(timeline[1], 2000)
+      expect(built.measured).toEqual([
+        { id: "intro", kind: "scene", startMs: 0, endMs: 2000 },
+        { id: "roll", kind: "clip", startMs: 2000, endMs: 3500 },
+        { id: "demo", kind: "capture", startMs: 3500, endMs: 4500 },
+      ])
+    })
+
+    it("throws a clear error when a clip is present but no measureClip was provided", async () => {
+      const timeline: TimelineItem[] = [clip("roll")]
+
+      await expect(buildMasterTimeline(timeline, measure)).rejects.toThrow(
+        /clip "roll" but no measureClip callback was provided/
+      )
+    })
+
+    it("throws when measureClip returns a slot for the wrong id", async () => {
+      const timeline: TimelineItem[] = [clip("roll")]
+      const measureClip: MeasureClip = () =>
+        Promise.resolve({ id: "wrong-id", kind: "clip", startMs: 0, endMs: 1000 })
+
+      await expect(buildMasterTimeline(timeline, measure, measureClip)).rejects.toThrow(
+        /measureClip returned a slot for "wrong-id", expected "roll"/
+      )
+    })
+
+    it("throws when measureClip's slot doesn't start at the segment's cursor offset", async () => {
+      const timeline: TimelineItem[] = [scene("intro", 1000), clip("roll")]
+      const measureClip: MeasureClip = () =>
+        Promise.resolve({ id: "roll", kind: "clip", startMs: 0, endMs: 500 })
+
+      await expect(buildMasterTimeline(timeline, measure, measureClip)).rejects.toThrow(
+        /clip "roll" must start at 1000ms, measureClip returned 0ms/
+      )
+    })
+
+    it("throws when measureClip's slot has endMs before startMs", async () => {
+      const timeline: TimelineItem[] = [clip("roll")]
+      const measureClip: MeasureClip = () =>
+        Promise.resolve({ id: "roll", kind: "clip", startMs: 0, endMs: -1 })
+
+      await expect(buildMasterTimeline(timeline, measure, measureClip)).rejects.toThrow(
+        /endMs \(-1\) before startMs \(0\)/
+      )
+    })
   })
 })

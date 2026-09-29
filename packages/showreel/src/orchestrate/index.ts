@@ -18,16 +18,18 @@ import { runCapture } from "../browser/index.js"
 import { synthesizeAudio } from "../audio/index.js"
 import type { SceneResult } from "../scenes/index.js"
 import { renderScenes } from "../scenes/index.js"
-import type { Brand, SceneItem, ShowreelConfig } from "../core/index.js"
+import type { ClipResult, ResolvedClip } from "../clips/index.js"
+import { measureClip } from "../clips/index.js"
+import type { Brand, ClipItem, SceneItem, ShowreelConfig } from "../core/index.js"
 import { validateConfig } from "../core/index.js"
 import { createLocalFs } from "../brand/node-fs.js"
 import { resolveBrand, type ResolveBrandContext } from "../brand/resolve.js"
 import { buildMasterTimeline } from "./timeline.js"
-import type { BuiltTimeline, MeasureCaptureSegment } from "./timeline.js"
+import type { BuiltTimeline, MeasureCaptureSegment, MeasureClip } from "./timeline.js"
 
 export type { Segment } from "./segment.js"
 export { segmentTimeline } from "./segment.js"
-export type { BuiltTimeline, CaptureSegmentPlacement, MeasureCaptureSegment } from "./timeline.js"
+export type { BuiltTimeline, CaptureSegmentPlacement, MeasureCaptureSegment, MeasureClip } from "./timeline.js"
 export { buildMasterTimeline } from "./timeline.js"
 
 /** Scene clips are the expensive, independent stage — this many render at once. */
@@ -39,6 +41,15 @@ export interface ShowreelDeps {
   renderScenes: typeof renderScenes
   synthesizeAudio: typeof synthesizeAudio
   assemble: typeof assemble
+  /**
+   * Resolves + ffprobes one `clip` item, already bound to the config's
+   * directory (see `measureClip` in `../clips/index.js`, and how
+   * `runShowreel` below and the CLI bind it). Optional — a config with no
+   * `clip` items never needs one, matching every existing caller/test that
+   * predates this kind; `buildMasterTimeline` throws a clear error if a
+   * `clip` item shows up without one.
+   */
+  measureClip?: (item: ClipItem, startOffsetMs: number) => Promise<ResolvedClip>
   /**
    * Max scene renders in flight at once. Scene slots are declared upfront
    * (durations aren't measured), so independent scenes can render
@@ -130,7 +141,20 @@ export async function runShowreelWith(
     return { slots: result.timeline }
   }
 
-  const built = await buildMasterTimeline(cfg.timeline, measure)
+  // Same side-effect-collection shape as `measure` above: the walk only
+  // needs the slot back, but assemble needs the resolved path/trim/fit too,
+  // so that half is stashed here as each clip is measured.
+  const clips: ClipResult[] = []
+  const measureClipDep = deps.measureClip
+  const measureClipWalk: MeasureClip | undefined = measureClipDep
+    ? async (item, startOffsetMs) => {
+        const resolved = await measureClipDep(item, startOffsetMs)
+        clips.push(resolved.result)
+        return resolved.slot
+      }
+    : undefined
+
+  const built = await buildMasterTimeline(cfg.timeline, measure, measureClipWalk)
 
   const sceneItems = cfg.timeline.filter(
     (item): item is SceneItem => item.kind === "scene"
@@ -151,6 +175,7 @@ export async function runShowreelWith(
     measured: built.measured,
     captures,
     scenes,
+    clips,
     audio,
     music: cfg.music,
     output: cfg.output,
@@ -162,10 +187,18 @@ export async function runShowreelWith(
 /** Run the full showreel pipeline for real — Chrome capture/scenes, ElevenLabs audio, ffmpeg assembly. */
 export function runShowreel(
   config: ShowreelConfig,
-  opts: { sceneConcurrency?: number } = {}
+  opts: { sceneConcurrency?: number; configDir?: string } = {}
 ): Promise<ShowreelArtifacts> {
+  const configDir = opts.configDir ?? process.cwd()
   return runShowreelWith(
-    { runCapture, renderScenes, synthesizeAudio, assemble, sceneConcurrency: opts.sceneConcurrency },
+    {
+      runCapture,
+      renderScenes,
+      synthesizeAudio,
+      assemble,
+      measureClip: (item, startOffsetMs) => measureClip(item, startOffsetMs, configDir),
+      sceneConcurrency: opts.sceneConcurrency,
+    },
     config
   )
 }
