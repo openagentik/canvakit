@@ -32,6 +32,8 @@ const META_KEYS = new Set([
   "atmosphere",
   "layout",
   "notes",
+  // Image-generation brand tokens (model, prompt template) — not CSS.
+  "illustration",
 ])
 
 /**
