@@ -13,6 +13,12 @@
  *   - `renderDeckDriver`   — the AIP-30 builtin DRIVER (`defineDriver`) binding
  *                            the contract to `renderDeck` via `implementTool`.
  *
+ *   - `renderIllustration(opts)` — the plain async primitive for a single
+ *                            canvakit figure: template + a designkit kit (file
+ *                            or ref) → a full-page PNG via the CDP renderer.
+ *   - `render_illustration`      — the AIP-14 TOOL contract.
+ *   - `renderIllustrationDriver` — the AIP-30 builtin DRIVER.
+ *
  * Vendor-neutral: no brand names live here. A "theme" is either a bare NAME
  * (resolved to `themes/<name>.theme.json` next to the template) or an explicit
  * path — brands like mozza/ferrari are only ever test inputs.
@@ -22,7 +28,11 @@ import { promises as fs } from "node:fs"
 import * as nodePath from "node:path"
 import { z } from "zod"
 
-import { exportCanvas, type ExportFormat } from "@canvakit/export"
+import {
+  exportCanvas,
+  cdpChromeRenderer,
+  type ExportFormat,
+} from "@canvakit/export"
 import { designkitExtension, type FontMode } from "@canvakit/designkit"
 import type { FilesystemEntry, FilesystemLike } from "@canvakit/core"
 
@@ -87,7 +97,11 @@ function looksLikePath(theme: string): boolean {
  *   - an explicit path (absolute or cwd-relative) → re-based onto the template
  *     directory, since canvakit resolves `file` sources from there.
  */
-function resolveThemePath(theme: string, templateDir: string, cwd: string): string {
+function resolveThemePath(
+  theme: string,
+  templateDir: string,
+  cwd: string
+): string {
   if (!looksLikePath(theme)) return `themes/${theme}.theme.json`
   const abs = nodePath.resolve(cwd, theme)
   const rel = nodePath.relative(templateDir, abs)
@@ -101,7 +115,11 @@ function resolveThemePath(theme: string, templateDir: string, cwd: string): stri
 }
 
 /** Re-base an explicit data path (absolute/cwd-relative) onto the template dir. */
-function resolveDataPath(data: string, templateDir: string, cwd: string): string {
+function resolveDataPath(
+  data: string,
+  templateDir: string,
+  cwd: string
+): string {
   const abs = nodePath.resolve(cwd, data)
   const rel = nodePath.relative(templateDir, abs)
   if (rel.startsWith("..") || nodePath.isAbsolute(rel)) {
@@ -200,7 +218,9 @@ export async function renderDeck(
   if (opts.theme) {
     const themePath = resolveThemePath(opts.theme, templateDir, cwd)
     if (!(await exists(nodePath.join(templateDir, themePath)))) {
-      throw new Error(`renderDeck: no theme at ${nodePath.join(templateDir, themePath)}`)
+      throw new Error(
+        `renderDeck: no theme at ${nodePath.join(templateDir, themePath)}`
+      )
     }
     templateRaw = swapSourcePath(templateRaw, "t", themePath)
   }
@@ -220,15 +240,16 @@ export async function renderDeck(
     { format: "pdf" satisfies ExportFormat }
   )
 
-  const errored = Object.values(res.statuses ?? {}).find(s => s.status === "error")
+  const errored = Object.values(res.statuses ?? {}).find(
+    s => s.status === "error"
+  )
   if (errored) {
-    throw new Error(`renderDeck: source error [${errored.status}]: ${errored.reason}`)
+    throw new Error(
+      `renderDeck: source error [${errored.status}]: ${errored.reason}`
+    )
   }
 
-  const outPath = nodePath.resolve(
-    cwd,
-    opts.out ?? defaultOut(opts.template)
-  )
+  const outPath = nodePath.resolve(cwd, opts.out ?? defaultOut(opts.template))
   await fs.mkdir(nodePath.dirname(outPath), { recursive: true })
   await fs.writeFile(outPath, res.bytes)
 
@@ -236,7 +257,10 @@ export async function renderDeck(
 }
 
 function defaultOut(template: string): string {
-  const base = nodePath.basename(template).replace(/\.canvakit\.html$/i, "").replace(/\.html$/i, "")
+  const base = nodePath
+    .basename(template)
+    .replace(/\.canvakit\.html$/i, "")
+    .replace(/\.html$/i, "")
   return nodePath.join(nodePath.dirname(template), `${base || "deck"}.pdf`)
 }
 
@@ -250,11 +274,210 @@ async function exists(p: string): Promise<boolean> {
 }
 
 // ---------------------------------------------------------------------------
+// renderIllustration — the plain primitive for a single canvakit figure.
+// ---------------------------------------------------------------------------
+
+/** Strip a leading `/` or `./` so a virtual/overlay path compares cleanly. */
+function normalizeOverlayPath(p: string): string {
+  return p.replace(/^\.\//, "").replace(/^\/+/, "")
+}
+
+/**
+ * Wrap a filesystem so the virtual path `_design/<slug>.md` resolves to a kit
+ * file's content, while every other path delegates to the inner filesystem.
+ * This is how `kitFile` (an arbitrary `.design.md` anywhere under `cwd`) is
+ * mounted for `designkitExtension({ overrideDesign: "kit:<slug>" })` without
+ * copying it next to the template.
+ *
+ * @internal exported only so the test suite can exercise it directly.
+ */
+export function withDesignKitOverlay(
+  inner: FilesystemLike,
+  slug: string,
+  content: string
+): FilesystemLike {
+  const virtual = `_design/${slug}.md`
+  const matches = (p: string): boolean => normalizeOverlayPath(p) === virtual
+  return {
+    async readFile(p) {
+      if (matches(p)) return content
+      return inner.readFile(p)
+    },
+    async writeFile(p, contents) {
+      return inner.writeFile(p, contents)
+    },
+    async exists(p) {
+      if (matches(p)) return true
+      return inner.exists(p)
+    },
+    async readdir(p, opts) {
+      return inner.readdir(p, opts)
+    },
+  }
+}
+
+export interface RenderIllustrationOptions {
+  /** Path to the canvakit template (`*.canvakit.html`), relative to `cwd`. */
+  template: string
+  /** Output PNG path, relative to `cwd`. Defaults to `<template dir>/<name>.png`. */
+  out?: string
+  /** Design kit FILE (a `.design.md`), relative to `cwd`. Mounted as `_design/<slug>.md` for this render only. */
+  kitFile?: string
+  /** Explicit designkit ref (`kit:<slug>`, `dk:<preset>`, `ws:<path>`). Ignored when `kitFile` is set. */
+  design?: string
+  /** Template variables (frontmatter `variables` overrides). */
+  variables?: Record<string, string>
+  /** Device scale factor for the screenshot. Default 2. */
+  scale?: number
+  /** Font emission. Default `link` (Google Fonts). */
+  fonts?: FontMode
+  /** Base directory for relative paths. Defaults to `process.cwd()`. */
+  cwd?: string
+}
+
+export interface RenderIllustrationResult {
+  /** Absolute path of the written PNG. */
+  path: string
+  /** Byte length of the written PNG. */
+  bytes: number
+  /** Pixel width, read from the PNG IHDR chunk. */
+  width: number
+  /** Pixel height, read from the PNG IHDR chunk. */
+  height: number
+  /** Always `"png"`. */
+  format: "png"
+}
+
+function defaultIllustrationOut(template: string): string {
+  const base = nodePath
+    .basename(template)
+    .replace(/\.canvakit\.html$/i, "")
+    .replace(/\.html$/i, "")
+  return nodePath.join(nodePath.dirname(template), `${base || "figure"}.png`)
+}
+
+/** Read width/height from a PNG's IHDR chunk (always the first chunk, at byte 16/20). */
+export function readPngDimensions(buf: Buffer): {
+  width: number
+  height: number
+} {
+  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) }
+}
+
+/**
+ * Render a single canvakit figure template to a full-page PNG at 2x (default),
+ * styled by a designkit kit file or ref. Unlike `renderDeck` (which swaps a
+ * `file` source's `path:`), styling here goes entirely through the designkit
+ * context extension's `overrideDesign` — no frontmatter rewriting.
+ */
+export async function renderIllustration(
+  opts: RenderIllustrationOptions
+): Promise<RenderIllustrationResult> {
+  const cwd = opts.cwd ?? process.cwd()
+  const absTemplate = nodePath.resolve(cwd, opts.template)
+  const templateDir = nodePath.dirname(absTemplate)
+
+  let templateRaw: string
+  try {
+    templateRaw = await fs.readFile(absTemplate, "utf-8")
+  } catch (err) {
+    throw new Error(
+      `renderIllustration: cannot read template ${absTemplate}: ${
+        err instanceof Error ? err.message : String(err)
+      }`
+    )
+  }
+
+  let filesystem: FilesystemLike = nodeFilesystem(templateDir)
+  let design: string | undefined = opts.design
+  if (opts.kitFile) {
+    const absKitFile = nodePath.resolve(cwd, opts.kitFile)
+    let kitContent: string
+    try {
+      kitContent = await fs.readFile(absKitFile, "utf-8")
+    } catch (err) {
+      throw new Error(
+        `renderIllustration: cannot read kitFile ${absKitFile}: ${
+          err instanceof Error ? err.message : String(err)
+        }`
+      )
+    }
+    const slug = nodePath
+      .basename(opts.kitFile)
+      .replace(/\.design\.md$/i, "")
+      .replace(/\.md$/i, "")
+    if (!slug) {
+      // The `kit:` scheme resolver only warns and falls through to "no
+      // design" on an empty slug (registry.ts) — reject it loudly here
+      // instead, since no caller ever *means* to pass a kitFile whose
+      // basename reduces to nothing. A kitFile with no frontmatter, by
+      // contrast, is a documented-valid prose-only design (parse.ts) and
+      // must NOT be rejected here.
+      throw new Error(
+        `renderIllustration: kitFile ${absKitFile} has no usable slug (its basename reduces to an empty string)`
+      )
+    }
+    filesystem = withDesignKitOverlay(filesystem, slug, kitContent)
+    design = `kit:${slug}`
+  }
+
+  const extensions = [
+    designkitExtension({
+      fonts: opts.fonts ?? "link",
+      ...(design ? { overrideDesign: design } : {}),
+    }),
+  ]
+
+  const res = await exportCanvas(
+    {
+      template: templateRaw,
+      templatePath: nodePath.basename(absTemplate),
+      filesystem,
+      extensions,
+      variables: opts.variables ?? {},
+    },
+    {
+      format: "png" satisfies ExportFormat,
+      renderer: cdpChromeRenderer(),
+      page: { scale: opts.scale ?? 2 },
+    }
+  )
+
+  const errored = Object.values(res.statuses ?? {}).find(
+    s => s.status === "error"
+  )
+  if (errored) {
+    throw new Error(
+      `renderIllustration: source error [${errored.status}]: ${errored.reason}`
+    )
+  }
+
+  const outPath = nodePath.resolve(
+    cwd,
+    opts.out ?? defaultIllustrationOut(opts.template)
+  )
+  await fs.mkdir(nodePath.dirname(outPath), { recursive: true })
+  await fs.writeFile(outPath, res.bytes)
+
+  const { width, height } = readPngDimensions(res.bytes)
+
+  return {
+    path: outPath,
+    bytes: res.bytes.length,
+    width,
+    height,
+    format: "png",
+  }
+}
+
+// ---------------------------------------------------------------------------
 // render_deck — the AIP-14 TOOL contract.
 // ---------------------------------------------------------------------------
 
 const renderDeckInput = z.object({
-  template: z.string().describe("Path to the canvakit template (*.canvakit.html)."),
+  template: z
+    .string()
+    .describe("Path to the canvakit template (*.canvakit.html)."),
   data: z
     .string()
     .optional()
@@ -262,8 +485,13 @@ const renderDeckInput = z.object({
   theme: z
     .string()
     .optional()
-    .describe("Theme: a brand NAME (→ themes/<name>.theme.json) or an explicit path."),
-  out: z.string().optional().describe("Output PDF path. Defaults to <template>.pdf."),
+    .describe(
+      "Theme: a brand NAME (→ themes/<name>.theme.json) or an explicit path."
+    ),
+  out: z
+    .string()
+    .optional()
+    .describe("Output PDF path. Defaults to <template>.pdf."),
 })
 
 const renderDeckOutput = z.object({
@@ -307,4 +535,88 @@ export const renderDeckDriver = defineDriver({
     "In-process builtin provider for the render_deck contract, backed by @canvakit/export's programmatic render.",
   implements: [{ tool: "render_deck", version: "^0.1.0" }],
   implementations: [renderDeckImpl],
+})
+
+// ---------------------------------------------------------------------------
+// render_illustration — the AIP-14 TOOL contract.
+// ---------------------------------------------------------------------------
+
+const renderIllustrationInput = z.object({
+  template: z
+    .string()
+    .describe("Path to the canvakit template (*.canvakit.html)."),
+  out: z
+    .string()
+    .optional()
+    .describe("Output PNG path. Defaults to <template dir>/<name>.png."),
+  kitFile: z
+    .string()
+    .optional()
+    .describe(
+      "Design kit FILE (a .design.md), relative to cwd. Mounted as _design/<slug>.md for this render only."
+    ),
+  design: z
+    .string()
+    .optional()
+    .describe(
+      "Explicit designkit ref (kit:<slug>, dk:<preset>, ws:<path>). Ignored when kitFile is set."
+    ),
+  variables: z
+    .record(z.string(), z.string())
+    .optional()
+    .describe("Template variables (frontmatter variables overrides)."),
+  scale: z
+    .number()
+    .min(1)
+    .max(4)
+    .optional()
+    .describe("Device scale factor for the screenshot. Default 2."),
+})
+
+const renderIllustrationOutput = z.object({
+  path: z.string().describe("Absolute path of the written PNG."),
+  bytes: z.number().describe("Byte length of the written PNG."),
+  width: z.number().describe("Pixel width, read from the PNG IHDR chunk."),
+  height: z.number().describe("Pixel height, read from the PNG IHDR chunk."),
+  format: z.literal("png"),
+})
+
+export type RenderIllustrationInput = z.infer<typeof renderIllustrationInput>
+export type RenderIllustrationOutput = z.infer<typeof renderIllustrationOutput>
+
+export const render_illustration = defineTool<
+  RenderIllustrationInput,
+  RenderIllustrationOutput
+>({
+  id: "render_illustration",
+  name: "render_illustration",
+  version: "0.1.0",
+  description:
+    "Render a canvakit HTML template to a PNG figure (full page, 2x), styled by a designkit kit file or ref. Returns path, size in bytes and pixel dimensions.",
+  inputSchema: renderIllustrationInput,
+  outputSchema: renderIllustrationOutput,
+  mutates: ["file:out"],
+  idempotent: true,
+  costClass: "metered",
+  tags: ["canvakit", "designkit", "render", "png", "illustration", "figure"],
+})
+
+// ---------------------------------------------------------------------------
+// renderIllustrationDriver — the AIP-30 builtin DRIVER binding the contract.
+// ---------------------------------------------------------------------------
+
+const renderIllustrationImpl = implementTool(
+  render_illustration,
+  async ({ input }) => renderIllustration(input)
+)
+
+export const renderIllustrationDriver = defineDriver({
+  id: "canvakit.render-illustration.builtin",
+  name: "canvakit render_illustration (builtin)",
+  version: "0.1.0",
+  kind: "builtin",
+  description:
+    "In-process builtin provider for the render_illustration contract, backed by @canvakit/export's programmatic render over the CDP Chrome renderer.",
+  implements: [{ tool: "render_illustration", version: "^0.1.0" }],
+  implementations: [renderIllustrationImpl],
 })

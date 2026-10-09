@@ -1,7 +1,7 @@
 {
   "name": "@canvakit/tool",
   "version": "0.1.0",
-  "description": "canvakit render as an agentproto primitive — the `render_deck` AIP-14 tool contract + AIP-30 builtin driver, wrapping @canvakit/export's programmatic render. A template + data + a swappable theme in, a PDF out.",
+  "description": "canvakit render as an agentproto primitive — `render_deck` (template + theme -> PDF) and `render_illustration` (template + designkit kit -> PNG) as AIP-14 tool contracts + AIP-30 builtin drivers, wrapping @canvakit/export's programmatic render. A `canvakit-tool` CLI exposes render_illustration for cli-kind drivers.",
   "keywords": [
     "canvakit",
     "agentproto",
@@ -17,6 +17,9 @@
   "main": "dist/index.mjs",
   "module": "dist/index.mjs",
   "types": "dist/index.d.ts",
+  "bin": {
+    "canvakit-tool": "dist/cli.mjs"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

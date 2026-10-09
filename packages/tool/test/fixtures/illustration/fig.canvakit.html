@@ -1,0 +1,29 @@
+---
+template: true
+name: fig
+version: 0.1.0
+description: render_illustration E2E fixture — a minimal 800 CSS px figure.
+---
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>render_illustration fixture</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 800px; }
+  body {
+    background: var(--color-background, #fff);
+    color: var(--color-ink, #111);
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .box { padding: 20px; }
+  .accent { color: var(--color-accent); font-weight: bold; }
+</style>
+</head>
+<body>
+<div class="box">
+  <p class="accent">render_illustration fixture</p>
+</div>
+</body>
+</html>
