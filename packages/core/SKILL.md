@@ -1,6 +1,6 @@
 ---
 name: canvakit
-description:
+description: >-
   Author, render, and theme Canvakit canvas templates — frontmatter-declared
   data sources bound to a Mustache body that renders HTML, composed with
   imports: and themed via the designkit $design bridge. Covers the render-target
@@ -564,22 +564,23 @@ descendant `var()` reference) from the closest ancestor that sets it.
   re-theming. Use the named utility or the var.
 - ❌ Re-declaring `:root { --color-*: ... }` inside the template body — the
   designkit bridge injects its own `:root` block near the end of `<head>`, which
-  overrides same-property `:root` declarations appearing earlier in the document.
-  For a local override use inline `style="--color-x: ..."` or a local class (as
-  shown above) — those beat `:root` by specificity regardless of order.
+  overrides same-property `:root` declarations appearing earlier in the
+  document. For a local override use inline `style="--color-x: ..."` or a local
+  class (as shown above) — those beat `:root` by specificity regardless of
+  order.
 
 ## Render targets & fonts
 
 Canvakit produces HTML; whether that HTML works depends on WHERE it's served —
 this decides your font + asset strategy.
 
-| Target | Fonts | Relative `url(./x)` | External `<link>` / CDN |
-| --- | --- | --- | --- |
-| **Served page** (guild canvas over HTTP, a website) | Google Fonts `<link>` ✅ or local `@font-face url(./fonts/x.woff2)` ✅ | ✅ browser resolves vs the page URL | ✅ |
-| **Self-contained** (artifact, email, `@canvakit/export` pdf/png/html-zip) | must **inline**: `@font-face { src: url(data:font/woff2;base64,…) }` | ❌ no page URL to resolve against | ❌ blocked / dropped |
+| Target                                                                    | Fonts                                                                  | Relative `url(./x)`                 | External `<link>` / CDN |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------- | ----------------------- |
+| **Served page** (guild canvas over HTTP, a website)                       | Google Fonts `<link>` ✅ or local `@font-face url(./fonts/x.woff2)` ✅ | ✅ browser resolves vs the page URL | ✅                      |
+| **Self-contained** (artifact, email, `@canvakit/export` pdf/png/html-zip) | must **inline**: `@font-face { src: url(data:font/woff2;base64,…) }`   | ❌ no page URL to resolve against   | ❌ blocked / dropped    |
 
 - A **relative** `url(./fonts/x.woff2)` is resolved by the **browser** against
-  the page URL — it only works when the output is *served*.
+  the page URL — it only works when the output is _served_.
 - Gotcha: under a strict CSP a Google-Fonts `<link>` is silently dropped and
   `document.fonts.check()` still returns `true` (it treats an unknown family as
   a system font). The only reliable signal is **zero registered `@font-face`
@@ -627,5 +628,5 @@ relocatable. `kind: query` include patterns resolve the same way.
 - Package: `@canvakit/core`
 - Spec: `packages/canvakit/core/CANVAKIT.md` (authoritative)
 - Designkit bridge: `@canvakit/designkit`
-- Examples in-repo: `projects/canvakit/apps/web/templates/*.canvakit.html`
-  (also bundled in the `canvakit` skill plugin under `skills/canvakit/examples/`)
+- Examples in-repo: `projects/canvakit/apps/web/templates/*.canvakit.html` (also
+  bundled in the `canvakit` skill plugin under `skills/canvakit/examples/`)
