@@ -15,6 +15,10 @@ W="${CANVAKIT_PUBLISH_WORKTREE:-$REPO/../canvakit-publish}"
 
 who=$(npm whoami --registry "$R" 2>/dev/null) || { echo "NOT LOGGED IN to npm: run npm login --auth-type=web first"; exit 1; }
 echo "npm user: $who"
+for scope in canvakit designkit-sh; do
+  npm org ls "$scope" "$who" --registry "$R" 2>/dev/null | grep -q "$who" \
+    || { echo "npm user $who is not a member of the @$scope org (create it on npmjs.com or get added)"; exit 1; }
+done
 
 git -C "$REPO" fetch --quiet origin main --tags
 [ -d "$W" ] || git -C "$REPO" worktree add --detach "$W" origin/main
