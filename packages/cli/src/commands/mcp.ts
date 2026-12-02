@@ -29,6 +29,7 @@ import { register as registerCvPlugin } from "@canvakit/plugin-cv"
 import { register as registerSlidesPlugin } from "@canvakit/plugin-slides"
 import { register as registerTemplateDocumentPlugin } from "@canvakit/plugin-template-document"
 import { createLocalFs } from "../local-fs.js"
+import { CANVAKIT_CLI_VERSION } from "../version.js"
 
 export interface McpOptions {
   root?: string
@@ -65,7 +66,7 @@ function textResult(payload: unknown) {
 }
 
 export function createCanvakitMcpServer(root: string): McpServer {
-  const server = new McpServer({ name: "canvakit", version: "0.1.0" })
+  const server = new McpServer({ name: "canvakit", version: CANVAKIT_CLI_VERSION })
   const fsAdapter = createLocalFs(root)
   // Make the first-party plugin types (e.g. "cv", "slides", "template_document")
   // resolvable by generate_document / refine_document. New types register the
