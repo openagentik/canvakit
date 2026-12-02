@@ -16,6 +16,7 @@ Spec, gallery and playground: [canvakit.sh](https://canvakit.sh).
 | `@canvakit/export` | One render to HTML, zip, PNG, PDF (headless Chrome over CDP), DOCX, email HTML |
 | `@canvakit/designkit` | Bridge to DESIGN.md kits: tokens as `:root` CSS variables, fonts, Tailwind |
 | `@designkit-sh/core` | DESIGN.md reference implementation: parse, resolve token references, emit CSS variables, built-in presets |
+| `designkit-cli` | `designkit` CLI (`npx designkit-cli add <kit>`): list, add, preview and publish DESIGN.md kits from the designkit.sh registry |
 | `@canvakit/agent` | Generate and refine engine: plugins define I/O and a rubric, a critic loop fits the output |
 | `@canvakit/plugin-cv` | One-page resume plugin |
 | `@canvakit/plugin-slides` | Slide deck plugin |
