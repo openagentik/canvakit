@@ -1,6 +1,6 @@
 {
   "name": "@canvakit/designkit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Optional designkit bridge for @canvakit/core. Loads the active DESIGN.md from a workspace and injects $design tokens + :root CSS vars into a canvakit render context. Keep canvakit core free of designkit imports.",
   "keywords": [
     "canvakit",
@@ -50,8 +50,8 @@
     "prepublishOnly": "pnpm build"
   },
   "dependencies": {
-    "@canvakit/core": "^0.1.0",
-    "@designkit-sh/core": "^0.1.0",
+    "@canvakit/core": "^0.2.0",
+    "@designkit-sh/core": "^0.2.0",
     "@tailwindcss/node": "4.3.0",
     "tailwindcss": "4.3.0"
   },

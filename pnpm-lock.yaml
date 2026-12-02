@@ -79,10 +79,10 @@ importers:
         specifier: ^0.68.0
         version: 0.68.0(zod@4.6.7)
       '@canvakit/core':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../core
       '@canvakit/export':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../export
       zod:
         specifier: ^4.4.3
@@ -107,31 +107,31 @@ importers:
   packages/cli:
     dependencies:
       '@canvakit/agent':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../agent
       '@canvakit/core':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../core
       '@canvakit/designkit':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../designkit
       '@canvakit/export':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../export
       '@canvakit/plugin-cv':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../plugin-cv
       '@canvakit/plugin-slides':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../plugin-slides
       '@canvakit/plugin-template-document':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../plugin-template-document
       '@canvakit/showreel':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../showreel
       '@canvakit/showreel-agentic':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../showreel-agentic
       '@modelcontextprotocol/sdk':
         specifier: ^1.29.0
@@ -211,10 +211,10 @@ importers:
   packages/designkit:
     dependencies:
       '@canvakit/core':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../core
       '@designkit-sh/core':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../designkit-core
       '@tailwindcss/node':
         specifier: 4.3.0
@@ -264,7 +264,7 @@ importers:
   packages/export:
     dependencies:
       '@canvakit/core':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../core
       '@turbodocx/html-to-docx':
         specifier: ^1.22.0
@@ -302,16 +302,16 @@ importers:
   packages/plugin-cv:
     dependencies:
       '@canvakit/agent':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../agent
       '@canvakit/core':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../core
       '@canvakit/designkit':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../designkit
       '@canvakit/export':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../export
       zod:
         specifier: ^4.4.3
@@ -336,16 +336,16 @@ importers:
   packages/plugin-legal:
     dependencies:
       '@canvakit/agent':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../agent
       '@canvakit/core':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../core
       '@canvakit/designkit':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../designkit
       '@canvakit/export':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../export
       zod:
         specifier: ^4.4.3
@@ -370,16 +370,16 @@ importers:
   packages/plugin-slides:
     dependencies:
       '@canvakit/agent':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../agent
       '@canvakit/core':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../core
       '@canvakit/designkit':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../designkit
       '@canvakit/export':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../export
       zod:
         specifier: ^4.4.3
@@ -404,16 +404,16 @@ importers:
   packages/plugin-template-document:
     dependencies:
       '@canvakit/agent':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../agent
       '@canvakit/core':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../core
       '@canvakit/designkit':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../designkit
       '@canvakit/export':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../export
       zod:
         specifier: ^4.4.3
@@ -438,16 +438,16 @@ importers:
   packages/showreel:
     dependencies:
       '@canvakit/core':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../core
       '@canvakit/designkit':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../designkit
       '@canvakit/export':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../export
       '@designkit-sh/core':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../designkit-core
       puppeteer-core:
         specifier: ^24.10.2
@@ -475,7 +475,7 @@ importers:
   packages/showreel-agentic:
     dependencies:
       '@canvakit/showreel':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../showreel
       puppeteer-core:
         specifier: ^24.10.2
@@ -503,10 +503,10 @@ importers:
   packages/showreel-replicate:
     dependencies:
       '@canvakit/showreel':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../showreel
       '@canvakit/showreel-agentic':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../showreel-agentic
       zod:
         specifier: ^4.4.3
@@ -537,13 +537,13 @@ importers:
         specifier: ^0.8.2
         version: 0.8.2
       '@canvakit/core':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../core
       '@canvakit/designkit':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../designkit
       '@canvakit/export':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../export
       zod:
         specifier: ^4.4.3

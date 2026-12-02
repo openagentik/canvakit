@@ -1,6 +1,6 @@
 {
   "name": "@canvakit/plugin-legal",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The `legal` output-type plugin for @canvakit/agent — a declarative legal-submission plugin (numbered paragraphs, tables, annexes → paginated A4 PDF) that separates content from presentation. Registers the \"legal\" type into a PluginSourceRegistry.",
   "keywords": [
     "canvakit",
@@ -48,10 +48,10 @@
     "prepublishOnly": "pnpm build"
   },
   "dependencies": {
-    "@canvakit/agent": "^0.1.0",
-    "@canvakit/core": "^0.1.0",
-    "@canvakit/designkit": "^0.1.0",
-    "@canvakit/export": "^0.1.0",
+    "@canvakit/agent": "^0.2.0",
+    "@canvakit/core": "^0.2.0",
+    "@canvakit/designkit": "^0.2.0",
+    "@canvakit/export": "^0.2.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {

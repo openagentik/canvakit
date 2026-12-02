@@ -1,6 +1,6 @@
 {
   "name": "@canvakit/core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Canvakit — template + data-source open standard. Frontmatter-declared data sources resolved in parallel, merged into a pluggable render engine's context. Bodies are agnostic (Mustache default). No widgets, no JSON tree — just UI + data as one declarative artifact.",
   "keywords": [
     "canvakit",

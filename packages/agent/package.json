@@ -1,6 +1,6 @@
 {
   "name": "@canvakit/agent",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Agentic refine engine for canvakit — a generic plugin registry (declarative document plugins + code plugins) with a render->screenshot->critique->edit loop behind an injectable critic. The engine knows nothing about any specific output type.",
   "keywords": [
     "canvakit",
@@ -56,8 +56,8 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.68.0",
-    "@canvakit/core": "^0.1.0",
-    "@canvakit/export": "^0.1.0",
+    "@canvakit/core": "^0.2.0",
+    "@canvakit/export": "^0.2.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {
