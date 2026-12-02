@@ -20,6 +20,7 @@ import {
 import { runShowreel } from "./commands/showreel.js"
 import type { ShowreelRenderer } from "./commands/showreel.js"
 import { runValidate } from "./commands/validate.js"
+import { CANVAKIT_CLI_VERSION } from "./version.js"
 
 const program = new Command()
 
@@ -28,7 +29,7 @@ program
   .description(
     "Canvakit — template + data-source binding standard. Render, validate, and scaffold canvakit templates."
   )
-  .version("0.1.0")
+  .version(CANVAKIT_CLI_VERSION)
 
 program
   .command("render <template>")
