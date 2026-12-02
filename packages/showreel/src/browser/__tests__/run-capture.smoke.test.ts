@@ -8,6 +8,7 @@
  * installed.
  */
 
+import { execFileSync } from "node:child_process"
 import { existsSync, mkdtempSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -19,6 +20,18 @@ import type { CaptureItem, Target } from "../../core/index.js"
 import { findChrome, runCapture } from "../index.js"
 
 const chrome = findChrome()
+
+// The capture also transcodes through ffmpeg/ffprobe: skip when either is absent.
+function hasFfmpeg(): boolean {
+  try {
+    execFileSync("ffmpeg", ["-version"], { stdio: "ignore" })
+    execFileSync("ffprobe", ["-version"], { stdio: "ignore" })
+    return true
+  } catch {
+    return false
+  }
+}
+const ffmpegAvailable = hasFfmpeg()
 
 const PAGE_HTML = `<!doctype html>
 <html>
@@ -39,7 +52,7 @@ const PAGE_HTML = `<!doctype html>
   </body>
 </html>`
 
-describe.skipIf(!chrome)("runCapture (smoke)", () => {
+describe.skipIf(!chrome || !ffmpegAvailable)("runCapture (smoke)", () => {
   it("captures a real screencast, screenshot, and measured duration", async () => {
     const dir = mkdtempSync(join(tmpdir(), "showreel-smoke-"))
     const file = join(dir, "page.html")

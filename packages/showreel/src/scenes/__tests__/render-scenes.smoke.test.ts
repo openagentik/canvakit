@@ -35,7 +35,19 @@ function ffprobeDurationMs(path: string): number {
 
 const chrome = findChrome()
 
-describe.skipIf(!chrome)("renderScenes (smoke)", () => {
+// The capture also transcodes through ffmpeg/ffprobe: skip when either is absent.
+function hasFfmpeg(): boolean {
+  try {
+    execFileSync("ffmpeg", ["-version"], { stdio: "ignore" })
+    execFileSync("ffprobe", ["-version"], { stdio: "ignore" })
+    return true
+  } catch {
+    return false
+  }
+}
+const ffmpegAvailable = hasFfmpeg()
+
+describe.skipIf(!chrome || !ffmpegAvailable)("renderScenes (smoke)", () => {
   it("renders two scenes with a deterministic timeline and real mp4 clips", async () => {
     const brand: Brand = { tokens: { accent: "#5B8CFF" } }
     const items: SceneItem[] = [

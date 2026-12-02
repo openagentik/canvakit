@@ -3,7 +3,7 @@
 # it stays off until every package has a trusted publisher configured on
 # npmjs.com for this repository and workflow, then the repository variable
 # NPM_TRUSTED_PUBLISHING is set to "true". Until then a maintainer publishes
-# with scripts/publish-local.sh.
+# with scripts/publish-local.sh, then runs scripts/trust-publishing.sh.
 name: release
 
 on:

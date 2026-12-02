@@ -23,6 +23,9 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      # The showreel smoke tests drive Chrome (preinstalled on the runner) and
+      # ffmpeg/ffprobe; without ffmpeg they skip.
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm check-types
@@ -87,7 +90,7 @@ jobs:
           set -euo pipefail
           base="origin/${{ github.base_ref }}"
           changed="$(git diff --name-only "$base"...HEAD)"
-          if echo "$changed" | grep -qE '^packages/[^/]+/(src|presets|scene-kit|package\.json)' \
+          if echo "$changed" | grep -vE '(__tests__/|\.test\.ts$)' | grep -qE '^packages/[^/]+/(src|presets|scene-kit|package\.json)' \
             && ! echo "$changed" | grep -qE '^\.changeset/.+\.md$'; then
             echo "packages/ changed without a .changeset/*.md (run pnpm changeset)" >&2
             exit 1
