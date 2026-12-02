@@ -1,5 +1,11 @@
 # @canvakit/cli
 
+## 0.2.1
+
+### Patch Changes
+
+- 492c233: `canvakit --version` and the MCP server report the package version instead of a hard-coded 0.1.0.
+
 ## 0.2.0
 
 ### Minor Changes
