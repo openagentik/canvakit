@@ -35,6 +35,8 @@ jobs:
           cache: pnpm
       # Trusted publishing needs npm 11.5.1 or later.
       - run: npm install -g npm@^11.5.1
+      # Same test suite as ci.yml: the showreel tests need ffmpeg/ffprobe.
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm test
