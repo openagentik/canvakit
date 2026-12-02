@@ -41,7 +41,12 @@ done
 
 nice -n 5 pnpm install --frozen-lockfile 2>&1 | tail -2
 nice -n 5 pnpm build 2>&1 | tail -3 || { echo "BUILD FAILED"; exit 1; }
-nice -n 5 pnpm test 2>&1 | tail -8 || { echo "TESTS FAILED"; exit 1; }
+if ! nice -n 5 pnpm test > "$W/.test.log" 2>&1; then
+  grep -E "FAIL |Error:|Test Files|Tests  " "$W/.test.log" | head -40
+  echo "TESTS FAILED (full log: $W/.test.log)"
+  exit 1
+fi
+tail -4 "$W/.test.log"
 
 # Dry run first: shows each tarball and catches a workspace: range left behind.
 pnpm -r publish --dry-run --no-git-checks --access public 2>&1 \

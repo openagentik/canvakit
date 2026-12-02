@@ -7,7 +7,7 @@
  *
  *   - fit each clip to its measured timeline slot (pad-by-frame-hold or
  *     trim), then concat all clips to a single CFR video (rescale to -r
- *     fps, -vsync cfr) so mux is trivial, total duration matches the
+ *     fps, -fps_mode cfr) so mux is trivial, total duration matches the
  *     master timeline, and audio never drifts. A `clip` timeline item's
  *     source is first cut down to its `ClipResult.trim` window (a
  *     frame-accurate re-encode — the source may be far longer than the
@@ -390,7 +390,8 @@ async function normalizeClip(
     vf.join(","),
     "-r",
     String(FPS),
-    "-vsync",
+    // -fps_mode replaced -vsync in ffmpeg 5.1; ffmpeg 9 removed -vsync.
+    "-fps_mode",
     "cfr",
     "-pix_fmt",
     "yuv420p",
