@@ -1,6 +1,6 @@
 {
   "name": "designkit-cli",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Install design kits any AI agent can actually use. CLI for designkit.sh.",
   "type": "module",
   "bin": {
