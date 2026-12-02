@@ -1,4 +1,5 @@
 import { readAuth } from "./auth-store.js"
+import { DESIGNKIT_CLI_VERSION } from "./version.js"
 
 /**
  * Registry client — fetches kit payloads from designkit.sh's
@@ -125,7 +126,7 @@ export function registryOrigin(): string {
 export function authHeaders(): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: "application/json",
-    "User-Agent": "designkit-cli/0.2.0",
+    "User-Agent": `designkit-cli/${DESIGNKIT_CLI_VERSION}`,
   }
   const auth = readAuth()
   if (auth?.apiKey) headers.Authorization = `Bearer ${auth.apiKey}`

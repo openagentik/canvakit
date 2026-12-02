@@ -7,7 +7,7 @@
  * side), write the response to a temp file, then open it.
  *
  * We delegate rendering to the server so the CLI doesn't have to
- * bundle @agstudio/design-kit + gray-matter (~500KB of transitive
+ * bundle @designkit-sh/core + gray-matter (~500KB of transitive
  * deps). The user does need to be online — `--out <file>` lets them
  * stash the rendered HTML for offline use later.
  */

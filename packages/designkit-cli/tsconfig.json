@@ -1,8 +1,8 @@
 {
-  "extends": "@agstudio/tooling/typescript/base.json",
+  "extends": "@canvakit/tooling/typescript/base.json",
   "compilerOptions": {
     "outDir": "./dist",
-    "rootDir": "./src",
+    "rootDir": ".",
     "module": "ESNext",
     "moduleResolution": "bundler",
     "target": "ES2022",

@@ -86,4 +86,6 @@ Default: `https://designkit.sh`.
 
 ## License
 
-MIT — see [designkit.sh](https://designkit.sh) for the wider project.
+[FSL-1.1-ALv2](./LICENSE), the Functional Source License with an Apache 2.0 future
+license: free for any use except offering a competing product or service, and
+each version becomes Apache-2.0 two years after its release. Copyright AGENTIK SAS.

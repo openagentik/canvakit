@@ -23,13 +23,14 @@ import { loginCommand } from "./commands/login.js"
 import { logoutCommand } from "./commands/logout.js"
 import { publishCommand } from "./commands/publish.js"
 import { previewCommand } from "./commands/preview.js"
+import { DESIGNKIT_CLI_VERSION } from "./version.js"
 
 const program = new Command()
 
 program
   .name("designkit")
   .description("Install design kits any AI agent can actually use.")
-  .version("0.2.0")
+  .version(DESIGNKIT_CLI_VERSION)
 
 program
   .command("add")
