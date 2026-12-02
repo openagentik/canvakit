@@ -1,6 +1,6 @@
 {
   "name": "@canvakit/plugin-slides",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The `slides` output-type plugin for @canvakit/agent — a declarative slide-deck plugin (Mustache template + data → multi-page PDF/HTML deck) that defines its own I/O + quality rubric and taps the shared refine engine. Registers the \"slides\" type into a PluginSourceRegistry.",
   "keywords": [
     "canvakit",
@@ -50,10 +50,10 @@
     "prepublishOnly": "pnpm build"
   },
   "dependencies": {
-    "@canvakit/agent": "^0.1.0",
-    "@canvakit/core": "^0.1.0",
-    "@canvakit/designkit": "^0.1.0",
-    "@canvakit/export": "^0.1.0",
+    "@canvakit/agent": "^0.2.0",
+    "@canvakit/core": "^0.2.0",
+    "@canvakit/designkit": "^0.2.0",
+    "@canvakit/export": "^0.2.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {

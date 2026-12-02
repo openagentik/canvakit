@@ -1,6 +1,6 @@
 {
   "name": "@canvakit/export",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Export a canvakit render to an artifact — HTML, a self-contained HTML zip, a PNG, or a paginated PDF. Generation stays in @canvakit/core (format-agnostic); this is the artifact layer on top, with a pluggable headless-Chrome renderer for pixels/PDF.",
   "keywords": [
     "canvakit",
@@ -52,7 +52,7 @@
     "prepublishOnly": "pnpm build"
   },
   "dependencies": {
-    "@canvakit/core": "^0.1.0",
+    "@canvakit/core": "^0.2.0",
     "@turbodocx/html-to-docx": "^1.22.0",
     "juice": "^12.1.2",
     "jszip": "^3.10.1"

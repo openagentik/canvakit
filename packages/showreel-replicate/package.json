@@ -1,6 +1,6 @@
 {
   "name": "@canvakit/showreel-replicate",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Replicate-backed VisualRenderer bridge for @canvakit/showreel — genImage (gpt-image-2) → uploadAnchor (Files API) → genVideo (seedance) as a pluggable 'replicate-anime' reel style, plus a RendererRegistry vending it alongside the built-in html-still and agentic styles by name.",
   "keywords": [
     "canvakit",
@@ -49,8 +49,8 @@
     "prepublishOnly": "pnpm build"
   },
   "dependencies": {
-    "@canvakit/showreel": "^0.1.0",
-    "@canvakit/showreel-agentic": "^0.1.0",
+    "@canvakit/showreel": "^0.2.0",
+    "@canvakit/showreel-agentic": "^0.2.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {

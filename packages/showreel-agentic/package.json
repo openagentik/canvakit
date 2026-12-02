@@ -1,6 +1,6 @@
 {
   "name": "@canvakit/showreel-agentic",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Agentic VisualRenderer bridge for @canvakit/showreel — each scene is authored, screenshotted, self-critiqued, and iterated by a real agentproto agent (claude-code) instead of a baked template, then encoded to an exact-duration clip.",
   "keywords": [
     "canvakit",
@@ -50,7 +50,7 @@
     "prepublishOnly": "pnpm build"
   },
   "dependencies": {
-    "@canvakit/showreel": "^0.1.0",
+    "@canvakit/showreel": "^0.2.0",
     "puppeteer-core": "^24.10.2",
     "zod": "^4.4.3"
   },

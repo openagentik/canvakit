@@ -1,6 +1,6 @@
 {
   "name": "@designkit-sh/core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "designkit.sh core — the pure reference implementation of the DESIGN.md open standard. Parse DESIGN.md, resolve token references, emit :root CSS custom properties, render a self-contained preview. zod + gray-matter only; no React, no node builtins — browser-safe.",
   "keywords": [
     "designkit",
