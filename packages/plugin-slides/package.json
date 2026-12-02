@@ -13,13 +13,13 @@
   "homepage": "https://canvakit.sh",
   "repository": {
     "type": "git",
-    "url": "https://github.com/canvakit/canvakit",
+    "url": "https://github.com/openagentik/canvakit",
     "directory": "packages/plugin-slides"
   },
   "bugs": {
-    "url": "https://github.com/canvakit/canvakit/issues"
+    "url": "https://github.com/openagentik/canvakit/issues"
   },
-  "license": "MIT",
+  "license": "FSL-1.1-ALv2",
   "type": "module",
   "main": "dist/index.mjs",
   "module": "dist/index.mjs",
@@ -50,14 +50,14 @@
     "prepublishOnly": "pnpm build"
   },
   "dependencies": {
-    "@canvakit/agent": "workspace:*",
-    "@canvakit/core": "workspace:*",
-    "@canvakit/designkit": "workspace:*",
-    "@canvakit/export": "workspace:*",
+    "@canvakit/agent": "^0.1.0",
+    "@canvakit/core": "^0.1.0",
+    "@canvakit/designkit": "^0.1.0",
+    "@canvakit/export": "^0.1.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {
-    "@agstudio/tooling": "workspace:*",
+    "@canvakit/tooling": "workspace:*",
     "@types/node": "^25.6.2",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",

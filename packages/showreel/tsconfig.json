@@ -1,5 +1,5 @@
 {
-  "extends": "@agstudio/tooling/typescript/node-library.json",
+  "extends": "@canvakit/tooling/typescript/node-library.json",
   "compilerOptions": {
     "declaration": false,
     "declarationMap": false

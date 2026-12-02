@@ -1,0 +1,22 @@
+{
+  "name": "@canvakit/tooling",
+  "version": "0.0.0",
+  "private": true,
+  "license": "FSL-1.1-ALv2",
+  "description": "Shared tsconfig and tsup bases for the canvakit packages. Not published.",
+  "type": "module",
+  "exports": {
+    "./typescript/base.json": "./typescript/base.json",
+    "./typescript/bundler.json": "./typescript/bundler.json",
+    "./typescript/node-library.json": "./typescript/node-library.json",
+    "./typescript/nextjs.json": "./typescript/nextjs.json",
+    "./tsup/base": {
+      "types": "./tsup/base.d.ts",
+      "default": "./tsup/base.js"
+    }
+  },
+  "peerDependencies": {
+    "tsup": ">=8.0.0",
+    "typescript": "^5.0.0"
+  }
+}

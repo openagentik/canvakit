@@ -371,7 +371,7 @@ Refs are scheme-prefixed strings dispatched through `DesignSourceRegistry`:
 
 | Ref shape     | Resolves to                                                     |
 | ------------- | --------------------------------------------------------------- |
-| `dk:<preset>` | Built-in preset from `@agstudio/design-kit/presets`             |
+| `dk:<preset>` | Built-in preset from `@designkit-sh/core/presets`             |
 | `ws:<path>`   | Workspace fs file (e.g. `ws:DESIGN.md`, `ws:_design/foo.md`)    |
 | `kit:<slug>`  | Sugar for `ws:_design/<slug>.md` (the canonical guild kit path) |
 | `<path>.md`   | Back-compat: bare `.md` path treated as `ws:`                   |
@@ -628,5 +628,5 @@ relocatable. `kind: query` include patterns resolve the same way.
 - Package: `@canvakit/core`
 - Spec: `packages/canvakit/core/CANVAKIT.md` (authoritative)
 - Designkit bridge: `@canvakit/designkit`
-- Examples in-repo: `projects/canvakit/apps/web/templates/*.canvakit.html` (also
+- Examples in-repo: `apps/web/templates/*.canvakit.html` (also
   bundled in the `canvakit` skill plugin under `skills/canvakit/examples/`)

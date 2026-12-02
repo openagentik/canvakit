@@ -1,0 +1,12 @@
+# gitleaks configuration. Default rules stay on; only test files (which may
+# hold token-shaped literals by design) are allowlisted.
+title = "canvakit gitleaks"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "test files"
+paths = [
+  '''\.test\.ts$''',
+]

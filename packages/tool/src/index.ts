@@ -21,7 +21,7 @@
  *
  * Vendor-neutral: no brand names live here. A "theme" is either a bare NAME
  * (resolved to `themes/<name>.theme.json` next to the template) or an explicit
- * path — brands like mozza/ferrari are only ever test inputs.
+ * path — brand themes are only ever test inputs.
  */
 
 import { promises as fs } from "node:fs"

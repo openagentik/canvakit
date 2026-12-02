@@ -3,11 +3,8 @@ import { fileURLToPath } from "node:url"
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
-// Monorepo root. This app lives at
-// projects/openagentik/canvakit/apps/web, so the repo root is 5 levels up
-// (web → apps → canvakit → openagentik → projects → repo root). Kept as a
-// single constant so the Ph2 OSS relocation only touched the depth once.
-const repoRoot = path.join(__dirname, "../../../../..")
+// Workspace root: this app lives at apps/web, two levels down.
+const repoRoot = path.join(__dirname, "../..")
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {

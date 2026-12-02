@@ -17,12 +17,13 @@
   "homepage": "https://canvakit.sh",
   "repository": {
     "type": "git",
-    "url": "https://github.com/canvakit/canvakit"
+    "url": "https://github.com/openagentik/canvakit",
+    "directory": "packages/core"
   },
   "bugs": {
-    "url": "https://github.com/canvakit/canvakit/issues"
+    "url": "https://github.com/openagentik/canvakit/issues"
   },
-  "license": "MIT",
+  "license": "FSL-1.1-ALv2",
   "type": "module",
   "main": "dist/index.mjs",
   "module": "dist/index.mjs",
@@ -68,7 +69,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
-    "@agstudio/tooling": "workspace:*",
+    "@canvakit/tooling": "workspace:*",
     "@types/mustache": "^4.2.6",
     "@types/node": "^25.6.2",
     "@types/picomatch": "^4.0.3",

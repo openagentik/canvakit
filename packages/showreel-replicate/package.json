@@ -12,13 +12,13 @@
   "homepage": "https://canvakit.sh",
   "repository": {
     "type": "git",
-    "url": "https://github.com/canvakit/canvakit",
-    "directory": "packages/canvakit-showreel-replicate"
+    "url": "https://github.com/openagentik/canvakit",
+    "directory": "packages/showreel-replicate"
   },
   "bugs": {
-    "url": "https://github.com/canvakit/canvakit/issues"
+    "url": "https://github.com/openagentik/canvakit/issues"
   },
-  "license": "MIT",
+  "license": "FSL-1.1-ALv2",
   "type": "module",
   "main": "dist/index.mjs",
   "module": "dist/index.mjs",
@@ -49,13 +49,14 @@
     "prepublishOnly": "pnpm build"
   },
   "dependencies": {
-    "@canvakit/showreel": "workspace:*",
-    "@canvakit/showreel-agentic": "workspace:*",
+    "@canvakit/showreel": "^0.1.0",
+    "@canvakit/showreel-agentic": "^0.1.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {
-    "@agstudio/tooling": "workspace:*",
+    "@canvakit/tooling": "workspace:*",
     "@types/node": "^25.6.2",
+    "tsup": "^8.5.1",
     "typescript": "^5.9.3",
     "vitest": "^3.2.4"
   }

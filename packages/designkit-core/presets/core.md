@@ -3,7 +3,7 @@ name: Core
 description: >-
   The harmonized base kit every Agentik app extends. Defines a 3-step radius
   ladder, semantic colors, a 4-step type ramp, and the spacing/shadow scales
-  every primitive in @agstudio/ui-core consumes. App-specific kits (guilde,
+  every primitive in a React primitive package consumes. App-specific kits (guilde,
   katchy, simone) layer on top via extends and override only what they need to.
 colors:
   # ── Surfaces (depth ladder, dark default) ──
@@ -167,7 +167,7 @@ components:
 
 Core is the harmonized base kit every Agentik app extends. It defines the design
 primitives — three radii, one spacing scale, four text ramps plus three
-headings, semantic colors — that the `@agstudio/ui-core` React primitive package
+headings, semantic colors — that a React primitive package
 consumes through CSS custom properties.
 
 Core is **deliberately neutral**: a blue accent on near-black surfaces. Apps

@@ -49,7 +49,7 @@ wins):
 1. **Workspace pointer** — `_design/active.txt` → `_design/<slug>.md`
 2. **Workspace root** — `DESIGN.md` (Stitch drop-in)
 3. **Template hint** — `design:` frontmatter field, accepts:
-   - `dk:<preset-id>` — a preset shipped with `@agstudio/design-kit` (heritage,
+   - `dk:<preset-id>` — a preset shipped with `@designkit-sh/core` (heritage,
      modern-minimal, bold-tech, atelier, neon-grid, classic)
    - any path ending in `.md` — resolved via the canvakit filesystem adapter
 
@@ -93,4 +93,6 @@ const tokens = await loadActiveDesign(fs, "dk:heritage")
 
 ## License
 
-MIT.
+[FSL-1.1-ALv2](./LICENSE), the Functional Source License with an Apache 2.0 future
+license: free for any use except offering a competing product or service, and
+each version becomes Apache-2.0 two years after its release. Copyright AGENTIK SAS.

@@ -1,0 +1,106 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm check-types
+      - run: pnpm test
+
+  release-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: No private package scopes or local paths in the tree
+        run: |
+          set -euo pipefail
+          # The names are split so that this file does not match its own check.
+          pattern="@(ag""studio|gui""lde|sim""one|kat""chy)/|/Vol""umes/|/Us""ers/"
+          if git grep -nE "$pattern" -- . ':!.github/workflows/ci.yml'; then
+            echo "private scope or local path found (locations above)" >&2
+            exit 1
+          fi
+      - name: "No workspace: protocol in a published package's dependencies"
+        run: |
+          set -euo pipefail
+          # workspace: only resolves inside this pnpm workspace. A published
+          # tarball that still carries it cannot be installed with plain npm.
+          fail=0
+          for f in apps/*/package.json packages/*/package.json; do
+            [ "$(jq -r '.private // false' "$f")" = "true" ] && continue
+            if jq -e '[.dependencies, .peerDependencies, .optionalDependencies] | map(. // {} | to_entries[] | .value) | any(startswith("workspace:"))' "$f" >/dev/null; then
+              echo "$f: workspace: range in a runtime dependency" >&2
+              fail=1
+            fi
+          done
+          exit "$fail"
+      - name: Every published package is FSL-1.1-ALv2 with its LICENSE
+        run: |
+          set -euo pipefail
+          fail=0
+          for f in apps/*/package.json packages/*/package.json; do
+            d="$(dirname "$f")"
+            [ "$(jq -r .license "$f")" = "FSL-1.1-ALv2" ] || { echo "$f: license field" >&2; fail=1; }
+            grep -q "Functional Source License" "$d/LICENSE" 2>/dev/null || { echo "$d: LICENSE missing" >&2; fail=1; }
+          done
+          exit "$fail"
+      - name: No em dashes in user-facing docs
+        run: |
+          set -euo pipefail
+          if git grep -nE $'\xe2\x80\x94' -- README.md CONTRIBUTING.md SECURITY.md .github .changeset; then
+            echo "em dash found (locations above)" >&2
+            exit 1
+          fi
+
+  changeset-check:
+    if: github.event_name == 'pull_request' && github.head_ref != 'changeset-release/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: A change to packages/ carries a changeset
+        run: |
+          set -euo pipefail
+          base="origin/${{ github.base_ref }}"
+          changed="$(git diff --name-only "$base"...HEAD)"
+          if echo "$changed" | grep -qE '^packages/[^/]+/(src|presets|scene-kit|package\.json)' \
+            && ! echo "$changed" | grep -qE '^\.changeset/.+\.md$'; then
+            echo "packages/ changed without a .changeset/*.md (run pnpm changeset)" >&2
+            exit 1
+          fi
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks (whole history)
+        run: |
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.21.2 \
+            detect --source /repo --config /repo/.gitleaks.toml --redact --no-banner

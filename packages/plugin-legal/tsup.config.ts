@@ -1,4 +1,4 @@
-import { createTsupConfig } from "@agstudio/tooling/tsup/base"
+import { createTsupConfig } from "@canvakit/tooling/tsup/base"
 
 export default createTsupConfig({
   banner: `/**

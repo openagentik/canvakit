@@ -1,0 +1,62 @@
+# Release: on main, changesets opens or updates the "Version Packages" pull
+# request. Publishing from CI uses npm trusted publishing (OIDC, no token):
+# it stays off until every package has a trusted publisher configured on
+# npmjs.com for this repository and workflow, then the repository variable
+# NPM_TRUSTED_PUBLISHING is set to "true". Until then a maintainer publishes
+# with scripts/publish-local.sh.
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+          cache: pnpm
+      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm install -g npm@^11.5.1
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm test
+
+      - name: Version Packages pull request only
+        if: vars.NPM_TRUSTED_PUBLISHING != 'true'
+        uses: changesets/action@v1
+        with:
+          # changeset version rewrites internal ranges (a 0.x minor moves
+          # ^0.1.0 to ^0.2.0); version-packages refreshes pnpm-lock.yaml so
+          # the Version Packages PR passes pnpm install --frozen-lockfile.
+          version: pnpm version-packages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Version Packages pull request or publish (OIDC)
+        if: vars.NPM_TRUSTED_PUBLISHING == 'true'
+        uses: changesets/action@v1
+        with:
+          version: pnpm version-packages
+          publish: pnpm changeset publish
+          createGithubReleases: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NPM_CONFIG_PROVENANCE: "true"

@@ -1,4 +1,4 @@
-import { promises as fs } from "node:fs"
+import { existsSync, promises as fs } from "node:fs"
 import * as path from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterAll, describe, expect, it } from "vitest"
@@ -12,8 +12,12 @@ import {
 } from "../src/index.js"
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const deckDir = path.resolve(here, "../../../decks/jeremy-mozza")
+// The real-render block needs a themed deck that is not part of this
+// repository: point CANVAKIT_DECK_DIR at a folder holding deck.canvakit.html
+// with "mozza" and "ferrari" themes to run it.
+const deckDir = path.resolve(process.env.CANVAKIT_DECK_DIR ?? path.join(here, "../../../decks/sample"))
 const template = path.join(deckDir, "deck.canvakit.html")
+const hasDeck = existsSync(template)
 
 const written: string[] = []
 afterAll(async () => {
@@ -47,7 +51,7 @@ describe("render_deck contract + driver wiring", () => {
   })
 })
 
-describe("render_deck renders a real PDF through the agentproto path", () => {
+describe.skipIf(!hasDeck)("render_deck renders a real PDF through the agentproto path", () => {
   it(
     "renders the Mozza deck via runTool → a valid PDF",
     async () => {

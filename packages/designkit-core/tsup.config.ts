@@ -1,4 +1,4 @@
-import { createTsupConfig } from "@agstudio/tooling/tsup/base"
+import { createTsupConfig } from "@canvakit/tooling/tsup/base"
 
 /**
  * Pure DESIGN.md core: schema + parse + css + preview at `.`, presets at

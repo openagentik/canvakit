@@ -81,7 +81,7 @@ export function createDefaultRendererRegistry(): RendererRegistry {
   return registry
 }
 
-/** Default singleton — `resolveReelStyle` and `@agstudio/short-video-kit` use this. */
+/** Default singleton — `resolveReelStyle` and host storyboard helpers use this. */
 export const defaultRendererRegistry: RendererRegistry = createDefaultRendererRegistry()
 
 /** Resolve a style name against the default registry. Never throws. */

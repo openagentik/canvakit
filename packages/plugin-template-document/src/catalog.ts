@@ -1,14 +1,9 @@
 /**
- * App-agnostic catalog registry for `template_document` entries — mirrors
- * `@simone/core`'s `plan-registry.ts` shape (Map<string, Config>, register +
- * getters, lowercased app-name keys).
+ * App-agnostic catalog registry for `template_document` entries: a
+ * Map<string, Config> with register + getters and lowercased app-name keys.
  *
- * Lives HERE (in the canvakit plugin package), not in `@agstudio/core`: the
- * catalog is owned by the package that owns the schema it catalogs. Forcing
- * `@agstudio/core` — the dependency floor for the whole vertical stack — to
- * pull in a canvakit package for a Simone-only capability would be the wrong
- * direction. No vertical-architecture rule is violated either way: this
- * package is neither `@agstudio/*` nor `@<app>/core`.
+ * Lives in the package that owns the schema it catalogs, so a host never has
+ * to depend on anything above this plugin to register its entries.
  */
 
 import type { TemplateDocumentInput } from "./field-schema.js"

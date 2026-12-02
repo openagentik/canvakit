@@ -88,7 +88,7 @@ export default function Home() {
         />
         <Feature
           title="Designkit inside"
-          body="Optional bridge to @agstudio/design-kit — active DESIGN.md auto-injects $design tokens + :root CSS vars. Canvakit core has no designkit coupling."
+          body="Optional bridge to @designkit-sh/core — active DESIGN.md auto-injects $design tokens + :root CSS vars. Canvakit core has no designkit coupling."
         />
         <Feature
           title="Client-side rehydration"

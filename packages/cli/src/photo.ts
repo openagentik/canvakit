@@ -5,7 +5,7 @@
  * package) — a value that already looks like a data-URI/URL passes through
  * unchanged; anything else is treated as a FILE PATH to the real photo asset
  * and read + base64-embedded here, so a dossier's data JSON references
- * `"./assets/headshot-face.png"` instead of duplicating a multi-KB base64
+ * `"./assets/sample-photo.png"` instead of duplicating a multi-KB base64
  * blob into every tailored CV.
  */
 

@@ -63,3 +63,9 @@ the same deck.
 - `render_deck` — the AIP-14 `defineTool` contract handle.
 - `renderDeckDriver` — the AIP-30 builtin `defineDriver` binding, dispatched via
   `runTool`.
+
+## License
+
+[FSL-1.1-ALv2](./LICENSE), the Functional Source License with an Apache 2.0 future
+license: free for any use except offering a competing product or service, and
+each version becomes Apache-2.0 two years after its release. Copyright AGENTIK SAS.

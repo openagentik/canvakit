@@ -12,7 +12,7 @@
     "pdf",
     "tool"
   ],
-  "license": "MIT",
+  "license": "FSL-1.1-ALv2",
   "type": "module",
   "main": "dist/index.mjs",
   "module": "dist/index.mjs",
@@ -30,7 +30,8 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "publishConfig": {
     "access": "public"
@@ -41,22 +42,30 @@
     "clean": "rm -rf dist",
     "check-types": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest",
-    "render:deck": "node scripts/render-deck.mjs"
+    "test:watch": "vitest"
   },
   "dependencies": {
-    "@agentproto/driver": "workspace:*",
-    "@agentproto/tool": "workspace:*",
-    "@canvakit/core": "workspace:*",
-    "@canvakit/designkit": "workspace:*",
-    "@canvakit/export": "workspace:*",
+    "@agentproto/driver": "^0.4.6",
+    "@agentproto/tool": "^0.8.2",
+    "@canvakit/core": "^0.1.0",
+    "@canvakit/designkit": "^0.1.0",
+    "@canvakit/export": "^0.1.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {
-    "@agstudio/tooling": "workspace:*",
+    "@canvakit/tooling": "workspace:*",
     "@types/node": "^25.6.2",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",
     "vitest": "^3.2.4"
+  },
+  "homepage": "https://canvakit.sh",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/openagentik/canvakit",
+    "directory": "packages/tool"
+  },
+  "bugs": {
+    "url": "https://github.com/openagentik/canvakit/issues"
   }
 }

@@ -73,7 +73,7 @@ export const componentsSchema = z
  * for Stitch compatibility. The fields below named after Google's
  * sections (`atmosphere`, `layout`, `notes`, `motion`, `breakpoints`)
  * are opt-in; skipping them leaves you with a schema that still reads
- * as a canonical agentik-studio kit.
+ * as a canonical built-in kit.
  */
 export const designFrontmatterSchema = z
   .object({

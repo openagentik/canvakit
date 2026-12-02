@@ -115,7 +115,7 @@ refs; they differ only in priority:
 
 Accepted ref shapes (extensible via `DesignSourceRegistry`):
 
-- `dk:<preset-id>` — preset shipped with `@agstudio/design-kit` (e.g.
+- `dk:<preset-id>` — preset shipped with `@designkit-sh/core` (e.g.
   `dk:heritage`, `dk:modern-minimal`).
 - `ws:<path>` — workspace fs file (e.g. `ws:DESIGN.md`, `ws:_design/foo.md`).
 - `kit:<slug>` — sugar for `ws:_design/<slug>.md`.
@@ -641,5 +641,5 @@ and land as minor updates to v1.
 ---
 
 The reference implementation — `@canvakit/core` + `@canvakit/designkit` — lives
-in the [agentik-studio](https://github.com/agentik/agentik-studio) monorepo. The
+in the [openagentik/canvakit](https://github.com/openagentik/canvakit) repository. The
 public gallery + playground + CLI live at [canvakit.sh](https://canvakit.sh).

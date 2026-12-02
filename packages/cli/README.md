@@ -11,9 +11,9 @@ written in a pluggable template engine (Mustache by default). See
 ## Install
 
 ```bash
-npm i -g canvakit
+npm i -g @canvakit/cli
 # or, use it ad-hoc:
-npx canvakit <command>
+npx @canvakit/cli <command>
 ```
 
 The `bin` name is `canvakit`.
@@ -99,4 +99,6 @@ loaded from the local filesystem only.
 
 ## License
 
-MIT.
+[FSL-1.1-ALv2](./LICENSE), the Functional Source License with an Apache 2.0 future
+license: free for any use except offering a competing product or service, and
+each version becomes Apache-2.0 two years after its release. Copyright AGENTIK SAS.

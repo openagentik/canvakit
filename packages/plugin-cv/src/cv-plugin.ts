@@ -99,7 +99,7 @@ async function readFileAsBase64(absPath: string): Promise<string> {
  * data-URI or a remote URL. A value that already looks like one of those
  * passes through unchanged (back-compat with callers that pre-encode). Any
  * other value is treated as a FILE PATH to the real photo asset and read +
- * base64-embedded here, so callers pass `"./assets/headshot-face.png"`
+ * base64-embedded here, so callers pass `"./assets/sample-photo.png"`
  * instead of duplicating a multi-KB base64 blob into every tailored CV's
  * data JSON.
  *
@@ -235,7 +235,7 @@ export const cvInputSchema = z.object({
    * Photo: a data-URI, a remote URL, or a FILE PATH (absolute, or relative
    * to `ctx.cwd` / the template's own directory) — a path is read and
    * base64-embedded at render time so callers reference the real asset
-   * (`"./assets/headshot-face.png"`) instead of duplicating a base64 blob
+   * (`"./assets/sample-photo.png"`) instead of duplicating a base64 blob
    * into every tailored CV's data JSON. Empty / omitted ⇒ no-photo variant.
    */
   photo: z.string().optional(),

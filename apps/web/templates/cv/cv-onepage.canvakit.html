@@ -1,0 +1,310 @@
+---
+template: true
+name: resume-onepage
+version: 2.0.0
+description: >-
+  A designed single-page résumé — sidebar layout (tinted aside, main column)
+  with two structured layout knobs instead of a hand-forked file per
+  variation: `projectsInSidebar` (false/default = Skills in the aside,
+  Projects in the wide main column — the original composition; true = swaps
+  them, once the standalone `cv-onepage-altlayout.canvakit.html` fork) and
+  `highlightsStatsStyle` (false/default = one-line "{{n}} {{rest}}" per
+  highlight; true = a two-line stat tile, the old `statGroups` look, now a
+  style on the single `highlights` schema instead of a second data shape).
+  Same three-concern split as cv.canvakit.html (structure here, data in an
+  external JSON source, theme from designkit tokens) but the photo comes ONLY
+  from the plugin/CLI `photo` variable (a path, data-URI, or URL) — never
+  from a `cv.photo` key inside the data JSON, which was legacy duplication.
+author: canvakit
+# ── THEME (apart): a designkit ref. Built-in presets (dk:atelier | dk:bold-tech | dk:neon-grid | …) OR a local DESIGN.md kit beside this file. Override per-render with `--design <ref>`. ──
+design: sample.design.md
+medium: document
+page:
+  size: A4
+  orientation: portrait
+  # 12mm native margin — not 0mm+body-padding. 0mm was tried to let a themed
+  # background paint edge-to-edge, but on Chrome 152 (Skia/PDF m152)
+  # `@page{margin:0}` combined with this template's CSS-grid two-column body
+  # makes --print-to-pdf mis-measure page 1's usable height and dump the
+  # ENTIRE grid (sidebar + main) onto page 2, leaving page 1 nearly blank.
+  # Confirmed by reverting to a native margin: content lands back on page 1.
+  margin: 12mm
+  pageNumbers: false
+# ── PHOTO (apart, optional): a data-URI, URL, or file path — resolved to
+# base64 at render time by the CLI's `--photo` / the plugin's `photo` input.
+# Empty / omitted ⇒ no-photo variant. ──
+# ── LAYOUT (apart, optional): see the two knobs in the description above. ──
+variables:
+  photo: ""
+  projectsInSidebar: false
+  highlightsStatsStyle: false
+  # Print shrink-to-fit the refine loop's critic can nudge to fit one page
+  # (1 = default; 0.90–0.97 shrinks). NOT applied via CSS (see the body rule
+  # below) — the CLI's `export` command reads this var and forwards it as
+  # CDP `Page.printToPDF`'s `scale` param, the only thing that actually moves
+  # page breaks. `--scale <n>` also works directly, independent of this var.
+  density: "1"
+# ── DATA (apart): the canonical content file. Swap via --data for a tailored per-dossier cv.json. ──
+sources:
+  cv:
+    kind: file
+    path: "sample.content.json"
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>{{cv.name}} — {{cv.title}}</title>
+    <style>
+      /* Theme tokens. Hardcoded values are the no-designkit fallback; when a
+         designkit is active its injected :root overrides same-named vars
+         (--color-ink/--color-accent) and supplies the differently-named ones
+         referenced below (--color-ink-muted / --color-surface / --color-border),
+         so swapping `design: dk:…` (or `--design`) reskins the whole card. */
+      :root {
+        --color-ink:    #14171f;
+        --color-muted:  var(--color-ink-muted, #616b7a);
+        --color-accent: #2b59ff;
+        --color-tint:   var(--color-surface, #eef2ff);
+        --color-rule:   var(--color-border, #e3e7ee);
+        /* Generic sans fallback lives OUTSIDE var() so it ALWAYS trails the
+           family — a kit sets --font-*-family to a bare name (e.g. `Space
+           Grotesk`), which would otherwise bypass an inside-var() default and
+           let any unloaded weight/glyph fall to the browser's SERIF default.
+           This guarantees a sans fallback, never Times. */
+        --font-head:    var(--font-h1-family, "Inter"), ui-sans-serif, system-ui, sans-serif;
+        --font-body:    var(--font-body-family, "Inter"), ui-sans-serif, system-ui, sans-serif;
+      }
+
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      html { background: var(--color-background, #ffffff); }
+      body {
+        font-family: var(--font-body);
+        color: var(--color-ink);
+        background: var(--color-background, #ffffff);
+        font-size: 8pt;
+        line-height: 1.32;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      /* `--color-link` is a design's optional override for text-color uses of
+         the accent (some accents, e.g. a bright signature yellow, fail
+         contrast on white as body/link text even though they work fine as a
+         chip/border color) — falls back to accent when a design doesn't set
+         it, so this is a no-op for every existing skin except one that opts in. */
+      a { color: var(--color-link, var(--color-accent)); text-decoration: none; }
+
+      /* ── Header band ─────────────────────────────────────────────── */
+      .head {
+        display: flex; align-items: center; gap: 18px;
+        padding-bottom: 9px; margin-bottom: 12px;
+        border-bottom: 2.5px solid var(--color-rule);
+      }
+      .head .idcol { flex: 1 1 auto; min-width: 0; }
+      .name {
+        font-family: var(--font-head);
+        font-size: 22pt; font-weight: 800;
+        letter-spacing: -0.02em; line-height: 1.02; margin: 0;
+        color: var(--color-link, var(--color-accent));
+      }
+      .subtitle { color: var(--color-ink); font-weight: 600; font-size: 10.5pt; margin: 3px 0 6px; }
+      .contact { color: var(--color-muted); font-size: 8.1pt; }
+      .contact .sep { opacity: 0.45; margin: 0 6px; }
+      .head .photo {
+        flex: 0 0 auto; width: 78px; height: 96px;
+        object-fit: cover; border-radius: 8px;
+        border: 2px solid var(--color-rule);
+      }
+
+      /* ── Two-column body ─────────────────────────────────────────── */
+      .grid { display: grid; grid-template-columns: 32% 1fr; gap: 18px; align-items: stretch; }
+
+      .aside { background: var(--color-tint); border-radius: 10px; padding: 12px 13px; display: flex; flex-direction: column; justify-content: space-between; }
+      .aside .block { margin-bottom: 11px; }
+      .aside .block:last-child { margin-bottom: 0; }
+      .aside h2 {
+        font-family: var(--font-head);
+        font-size: 8.4pt; text-transform: uppercase; letter-spacing: 0.09em;
+        font-weight: 700; color: var(--color-ink); margin: 0 0 6px;
+      }
+      /* Data predating the `highlights` schema (still `statGroups`-only, no
+         longer rendered — see the consolidation note above) has no
+         `cv.labels.highlights`: hide the empty header/list instead of an
+         unlabeled gap. */
+      .aside .block:has(> h2:empty) { display: none; }
+
+      /* highlights: one shared schema ({{n}}/{{rest}}), two presentation styles */
+      .aside .highlights { list-style: none; margin: 0; padding: 0; }
+      .aside .highlights li { margin-bottom: 7px; font-size: 8.2pt; color: var(--color-ink); }
+      .aside .highlights li:last-child { margin-bottom: 0; }
+      .aside .highlights .hl-n { font-family: var(--font-head); font-weight: 800; }
+      .aside .highlights:not(.highlights-stats) .hl-rest { margin-left: 4px; }
+      .aside .highlights.highlights-stats .hl-n { display: block; font-size: 12.5pt; line-height: 1.05; }
+      .aside .highlights.highlights-stats .hl-rest { display: block; color: var(--color-muted); font-size: 7.8pt; }
+
+      .aside .skill { margin-bottom: 6px; }
+      .aside .skill .k { display: block; font-weight: 700; font-size: 8.2pt; }
+      .aside .skill .v { color: var(--color-muted); font-size: 8pt; }
+      .aside .edu { margin-bottom: 5px; }
+      .aside .edu .d { font-weight: 700; }
+      .aside .edu .m, .aside .edu .p { display: block; color: var(--color-muted); font-size: 7.8pt; }
+      .aside .lang { color: var(--color-ink); margin-bottom: 3px; }
+      .aside .lang:last-child { margin-bottom: 0; }
+
+      /* aside-scoped entry styling — only used when projectsInSidebar swaps
+         Recent Projects into the tinted column (see cv-onepage-altlayout's
+         former CSS, now reachable via the layout knob instead of a fork) */
+      .aside .entry { margin-bottom: 8px; }
+      .aside .entry:last-child { margin-bottom: 0; }
+      .aside .entry-title { font-weight: 700; font-size: 8.2pt; display: block; }
+      .aside .entry-title a { color: var(--color-ink); }
+      .aside .entry-title .entry-purpose { font-weight: 400; font-style: italic; font-size: 8pt; }
+      .aside .entry-notions { color: var(--color-ink); font-weight: 400; font-size: 7pt; margin: 2px 0 3px; }
+      .aside ul.pts { margin: 2px 0 0; padding-left: 12px; }
+      .aside ul.pts li { color: var(--color-ink); font-size: 7pt; margin-bottom: 1px; }
+
+      .main > section { margin-bottom: 9px; page-break-inside: avoid; }
+      .main > section:last-child { margin-bottom: 0; }
+      .main h2 {
+        font-family: var(--font-head);
+        font-size: 10pt; text-transform: uppercase; letter-spacing: 0.08em;
+        font-weight: 700; margin: 0 0 5px; padding-bottom: 2px;
+        border-bottom: 1.5px solid var(--color-rule);
+      }
+      .summary { margin: 0; }
+
+      /* main-scoped skills styling — only used when projectsInSidebar swaps
+         Skills into the wide main column, so it can size up past the
+         aside-cramped .skill sizes above */
+      .main .skill-row { margin-bottom: 8px; display: flex; gap: 6px; flex-wrap: wrap; align-items: baseline; }
+      .main .skill-row .k { font-weight: 700; font-size: 9.4pt; white-space: nowrap; }
+      .main .skill-row .v { color: var(--color-muted); font-size: 9.2pt; }
+
+      .entry { margin-bottom: 9px; }
+      .entry:last-child { margin-bottom: 0; }
+      .entry-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+      .entry-title { font-weight: 700; font-size: 9.2pt; }
+      .entry-title a { color: var(--color-ink); }
+      .entry-title .entry-purpose { font-weight: 400; font-style: italic; font-size: 8.4pt; }
+      .entry-when { color: var(--color-muted); font-size: 7.8pt; white-space: nowrap; }
+      .entry-sub { color: var(--color-ink); font-style: italic; font-size: 7.8pt; margin: 2px 0 4px; }
+      ul.pts { margin: 2px 0 0; padding-left: 14px; }
+      ul.notions { margin: 3px 0 4px; padding-left: 14px; }
+      ul.notions li { color: var(--color-ink); font-size: 7.6pt; margin-bottom: 1px; }
+      ul.pts li { margin-bottom: 1px; }
+      .os { margin: 0; }
+      /* Open-source paragraph is body prose, not a link accent — its single
+         wrapping <a> would otherwise inherit the accent colour and render the
+         whole paragraph red. Force ink so it reads like the other body text. */
+      .os, .os a { color: var(--color-ink); }
+    </style>
+  </head>
+  <body>
+    <header class="head">
+      <div class="idcol">
+        <h1 class="name">{{cv.name}}</h1>
+        <div class="subtitle">{{cv.title}}</div>
+        <div class="contact">
+          {{cv.location}}<span class="sep">·</span><a href="mailto:{{cv.email}}">{{cv.email}}</a>
+          {{#cv.links}}<span class="sep">·</span><a href="{{href}}">{{label}}</a>{{/cv.links}}
+        </div>
+      </div>
+      {{#photo}}<img class="photo" src="{{photo}}" alt="{{cv.name}}" />{{/photo}}
+    </header>
+
+    <div class="grid">
+      <aside class="aside">
+        <div class="block">
+          <h2>{{cv.labels.highlights}}</h2>
+          <ul class="highlights{{#highlightsStatsStyle}} highlights-stats{{/highlightsStatsStyle}}">{{#cv.highlights}}<li><span class="hl-n">{{n}}</span><span class="hl-rest">{{rest}}</span></li>{{/cv.highlights}}</ul>
+        </div>
+
+        {{^projectsInSidebar}}
+        <div class="block">
+          <h2>{{cv.labels.skills}}</h2>
+          {{#cv.skills}}
+          <div class="skill"><span class="k">{{group}}</span><span class="v">{{items}}</span></div>
+          {{/cv.skills}}
+        </div>
+        {{/projectsInSidebar}}
+
+        {{#projectsInSidebar}}
+        <div class="block">
+          <h2>{{cv.labels.projects}}</h2>
+          {{#cv.projects}}
+          <div class="entry">
+            <span class="entry-title">{{#href}}<a href="{{href}}">{{name}}</a>{{/href}}{{^href}}{{name}}{{/href}}{{#tag}} — <span class="entry-purpose">{{tag}}</span>{{/tag}}</span>
+            <ul class="pts">{{#points}}<li>{{.}}</li>{{/points}}</ul>
+            {{#stack}}<div class="entry-notions">{{stack}}</div>{{/stack}}
+          </div>
+          {{/cv.projects}}
+        </div>
+        {{/projectsInSidebar}}
+
+        <div class="block">
+          <h2>{{cv.labels.education}}</h2>
+          {{#cv.education}}
+          <div class="edu">
+            <span class="d">{{degree}}</span>
+            <span class="m">{{school}}</span>
+            <span class="p">{{period}}</span>
+          </div>
+          {{/cv.education}}
+        </div>
+        <div class="block">
+          <h2>{{cv.labels.languages}}</h2>
+          {{#cv.languages}}<div class="lang">{{.}}</div>{{/cv.languages}}
+        </div>
+      </aside>
+
+      <main class="main">
+        <section>
+          <h2>{{cv.labels.summary}}</h2>
+          <p class="summary">{{cv.summary}}</p>
+        </section>
+
+        {{^projectsInSidebar}}
+        <section>
+          <h2>{{cv.labels.projects}}</h2>
+          {{#cv.projects}}
+          <div class="entry">
+            <div class="entry-head">
+              <span class="entry-title">{{#href}}<a href="{{href}}">{{name}}</a>{{/href}}{{^href}}{{name}}{{/href}}{{#tag}} — <span class="entry-purpose">{{tag}}</span>{{/tag}}</span>
+            </div>
+            <ul class="pts">{{#points}}<li>{{.}}</li>{{/points}}</ul>
+            {{#stack}}<div class="entry-sub">{{stack}}</div>{{/stack}}
+          </div>
+          {{/cv.projects}}
+        </section>
+        {{/projectsInSidebar}}
+
+        {{#projectsInSidebar}}
+        <section>
+          <h2>{{cv.labels.skills}}</h2>
+          {{#cv.skills}}
+          <div class="skill-row"><span class="k">{{group}}</span><span class="v">{{items}}</span></div>
+          {{/cv.skills}}
+        </section>
+        {{/projectsInSidebar}}
+
+        <section>
+          <h2>{{cv.labels.experience}}</h2>
+          {{#cv.experience}}
+          <div class="entry">
+            <div class="entry-head">
+              <span class="entry-title">{{role}} — {{company}}</span>
+              <span class="entry-when">{{period}}{{#place}} · {{place}}{{/place}}</span>
+            </div>
+            {{#subtitle}}<div class="entry-sub">{{subtitle}}</div>{{/subtitle}}
+            <ul class="pts">{{#points}}<li>{{.}}</li>{{/points}}</ul>
+          </div>
+          {{/cv.experience}}
+        </section>
+
+      </main>
+    </div>
+
+    <script id="canvas-data" type="application/json">{{{_data}}}</script>
+  </body>
+</html>

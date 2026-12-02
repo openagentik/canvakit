@@ -1,0 +1,102 @@
+{
+  "name": "Alex Morgan",
+  "title": "Ingénieure données · Plateformes analytiques",
+  "location": "Lyon, France",
+  "email": "alex.morgan@example.com",
+  "links": [
+    {
+      "label": "GitHub",
+      "href": "https://github.com/example"
+    },
+    {
+      "label": "Site",
+      "href": "https://example.com"
+    }
+  ],
+  "summary": "Ingénieure données qui construit des plateformes analytiques fiables : ingestion en flux, modélisation d'entrepôt et outils utilisés chaque jour par les analystes. Huit ans entre logistique et distribution.",
+  "highlights": [
+    {
+      "n": "40 To",
+      "rest": "d'événements ingérés par jour, livraison exactement une fois"
+    },
+    {
+      "n": "-60 %",
+      "rest": "de coût d'entrepôt après refonte du modèle et du partitionnement"
+    },
+    {
+      "n": "12 équipes",
+      "rest": "autonomes sur une couche de métriques partagée"
+    }
+  ],
+  "skills": [
+    {
+      "group": "Data",
+      "items": "SQL, dbt, Spark, Kafka, Airflow, data modelling, data contracts"
+    },
+    {
+      "group": "Platform",
+      "items": "Python, Go, Terraform, Kubernetes, observability, cost control"
+    },
+    {
+      "group": "Practice",
+      "items": "Code review, on-call, design docs, mentoring"
+    }
+  ],
+  "projects": [
+    {
+      "name": "Couche de métriques ouverte",
+      "tag": "Open source",
+      "stack": "Python · dbt",
+      "points": [
+        "Couche sémantique qui compile les définitions de métriques en SQL pour quatre entrepôts.",
+        "Utilisée en production par une douzaine d'équipes."
+      ]
+    }
+  ],
+  "experience": [
+    {
+      "role": "Ingénieure données senior",
+      "company": "Northwind Logistics",
+      "place": "Lyon",
+      "period": "2021 - now",
+      "points": [
+        "Refonte de l'ingestion d'événements sur Kafka, livraison exactement une fois, 40 To par jour.",
+        "Coût d'entrepôt réduit de 60 % grâce à un nouveau modèle et partitionnement.",
+        "Encadrement d'une équipe de quatre ; documents de conception et contrats de données."
+      ]
+    },
+    {
+      "role": "Ingénieure données",
+      "company": "Contoso Retail",
+      "place": "Paris",
+      "period": "2017 - 2021",
+      "points": [
+        "Construction de la couche de métriques que douze équipes interrogent seules.",
+        "Migration des traitements nocturnes vers Airflow avec alertes et reprises."
+      ]
+    }
+  ],
+  "education": [
+    {
+      "degree": "Master informatique",
+      "school": "Example University",
+      "period": "2015 - 2017"
+    }
+  ],
+  "awards": [
+    {
+      "text": "Meilleure présentation données, Example Data Conference 2024"
+    }
+  ],
+  "languages": ["Français (natif)", "Anglais (courant)"],
+  "labels": {
+    "summary": "Profil",
+    "skills": "Compétences",
+    "projects": "Projets",
+    "experience": "Expérience",
+    "education": "Formation",
+    "languages": "Langues",
+    "highlights": "Chiffres clés",
+    "awards": "Distinctions"
+  }
+}

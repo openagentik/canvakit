@@ -5,7 +5,7 @@
  * `replicate-anime` pluggable `VisualRenderer` for `@canvakit/showreel`, its
  * still/pre-render counterpart `replicate-anime-still` (image → exact-
  * duration mp4, no animation), an ID'd asset manifest the two share (and
- * `@agstudio/short-video-kit`'s storyboard helper reuses), and a
+ * a host's storyboard helper reuses), and a
  * `RendererRegistry` vending all styles alongside the built-in `html-still`
  * and `agentic` ones by name — a new style plugs in with zero
  * `@canvakit/showreel` change.

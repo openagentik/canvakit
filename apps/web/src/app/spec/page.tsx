@@ -20,7 +20,7 @@ export default async function SpecPage() {
           CANVAKIT.md
         </p>
         <a
-          href="https://github.com/agentik/agentik-studio/blob/main/packages/canvakit/CANVAKIT.md"
+          href="https://github.com/openagentik/canvakit/blob/main/packages/core/CANVAKIT.md"
           className="text-xs text-[var(--muted)] hover:text-white"
           target="_blank"
           rel="noreferrer"

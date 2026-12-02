@@ -14,13 +14,13 @@
   "homepage": "https://canvakit.sh",
   "repository": {
     "type": "git",
-    "url": "https://github.com/canvakit/canvakit",
-    "directory": "packages/canvakit-designkit"
+    "url": "https://github.com/openagentik/canvakit",
+    "directory": "packages/designkit"
   },
   "bugs": {
-    "url": "https://github.com/canvakit/canvakit/issues"
+    "url": "https://github.com/openagentik/canvakit/issues"
   },
-  "license": "MIT",
+  "license": "FSL-1.1-ALv2",
   "type": "module",
   "main": "dist/index.mjs",
   "module": "dist/index.mjs",
@@ -50,13 +50,13 @@
     "prepublishOnly": "pnpm build"
   },
   "dependencies": {
-    "@canvakit/core": "workspace:*",
-    "@designkit-sh/core": "workspace:*",
+    "@canvakit/core": "^0.1.0",
+    "@designkit-sh/core": "^0.1.0",
     "@tailwindcss/node": "4.3.0",
     "tailwindcss": "4.3.0"
   },
   "devDependencies": {
-    "@agstudio/tooling": "workspace:*",
+    "@canvakit/tooling": "workspace:*",
     "@types/node": "^25.6.2",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",

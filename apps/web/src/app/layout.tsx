@@ -32,7 +32,7 @@ export default function RootLayout({
               Playground
             </Link>
             <a
-              href="https://github.com/agentik/agentik-studio"
+              href="https://github.com/openagentik/canvakit"
               className="hover:text-white"
               target="_blank"
               rel="noreferrer"

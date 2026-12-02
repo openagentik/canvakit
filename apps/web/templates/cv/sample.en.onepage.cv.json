@@ -1,0 +1,102 @@
+{
+  "name": "Alex Morgan",
+  "title": "Data Engineer · Analytics Platforms",
+  "location": "Lyon, France",
+  "email": "alex.morgan@example.com",
+  "links": [
+    {
+      "label": "GitHub",
+      "href": "https://github.com/example"
+    },
+    {
+      "label": "Site",
+      "href": "https://example.com"
+    }
+  ],
+  "summary": "Data engineer who builds reliable analytics platforms: streaming ingestion, warehouse modelling and the tooling analysts use every day. Eight years across logistics and retail.",
+  "highlights": [
+    {
+      "n": "40 TB",
+      "rest": "a day of events ingested with exactly-once delivery"
+    },
+    {
+      "n": "-60%",
+      "rest": "warehouse cost after a model and partition redesign"
+    },
+    {
+      "n": "12 teams",
+      "rest": "self-serve on one shared metrics layer"
+    }
+  ],
+  "skills": [
+    {
+      "group": "Data",
+      "items": "SQL, dbt, Spark, Kafka, Airflow, data modelling, data contracts"
+    },
+    {
+      "group": "Platform",
+      "items": "Python, Go, Terraform, Kubernetes, observability, cost control"
+    },
+    {
+      "group": "Practice",
+      "items": "Code review, on-call, design docs, mentoring"
+    }
+  ],
+  "projects": [
+    {
+      "name": "Open metrics layer",
+      "tag": "Open source",
+      "stack": "Python · dbt",
+      "points": [
+        "Semantic layer that compiles metric definitions to SQL for four warehouses.",
+        "Used in production by a dozen teams."
+      ]
+    }
+  ],
+  "experience": [
+    {
+      "role": "Senior Data Engineer",
+      "company": "Northwind Logistics",
+      "place": "Lyon",
+      "period": "2021 - now",
+      "points": [
+        "Rebuilt event ingestion on Kafka with exactly-once delivery, 40 TB a day.",
+        "Cut warehouse cost by 60% with a new model and partition scheme.",
+        "Led a team of four; introduced design docs and data contracts."
+      ]
+    },
+    {
+      "role": "Data Engineer",
+      "company": "Contoso Retail",
+      "place": "Paris",
+      "period": "2017 - 2021",
+      "points": [
+        "Built the shared metrics layer twelve teams now query on their own.",
+        "Moved nightly batch jobs to Airflow with alerting and retries."
+      ]
+    }
+  ],
+  "education": [
+    {
+      "degree": "MSc Computer Science",
+      "school": "Example University",
+      "period": "2015 - 2017"
+    }
+  ],
+  "awards": [
+    {
+      "text": "Best data talk, Example Data Conference 2024"
+    }
+  ],
+  "languages": ["English (fluent)", "French (native)"],
+  "labels": {
+    "summary": "Profile",
+    "skills": "Skills",
+    "projects": "Projects",
+    "experience": "Experience",
+    "education": "Education",
+    "languages": "Languages",
+    "highlights": "Highlights",
+    "awards": "Awards"
+  }
+}

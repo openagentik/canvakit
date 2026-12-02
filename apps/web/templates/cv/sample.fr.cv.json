@@ -1,0 +1,90 @@
+{
+  "name": "Alex Morgan",
+  "title": "Ingénieure données · Plateformes analytiques",
+  "location": "Lyon, France",
+  "email": "alex.morgan@example.com",
+  "links": [
+    {
+      "label": "GitHub",
+      "href": "https://github.com/example"
+    },
+    {
+      "label": "Site",
+      "href": "https://example.com"
+    }
+  ],
+  "summary": "Ingénieure données qui construit des plateformes analytiques fiables : ingestion en flux, modélisation d'entrepôt et outils utilisés chaque jour par les analystes. Huit ans entre logistique et distribution.",
+  "skills": [
+    {
+      "group": "Data",
+      "items": "SQL, dbt, Spark, Kafka, Airflow, data modelling, data contracts"
+    },
+    {
+      "group": "Platform",
+      "items": "Python, Go, Terraform, Kubernetes, observability, cost control"
+    },
+    {
+      "group": "Practice",
+      "items": "Code review, on-call, design docs, mentoring"
+    }
+  ],
+  "experience": [
+    {
+      "role": "Ingénieure données senior",
+      "company": "Northwind Logistics",
+      "place": "Lyon",
+      "period": "2021 - now",
+      "points": [
+        "Refonte de l'ingestion d'événements sur Kafka, livraison exactement une fois, 40 To par jour.",
+        "Coût d'entrepôt réduit de 60 % grâce à un nouveau modèle et partitionnement.",
+        "Encadrement d'une équipe de quatre ; documents de conception et contrats de données."
+      ]
+    },
+    {
+      "role": "Ingénieure données",
+      "company": "Contoso Retail",
+      "place": "Paris",
+      "period": "2017 - 2021",
+      "points": [
+        "Construction de la couche de métriques que douze équipes interrogent seules.",
+        "Migration des traitements nocturnes vers Airflow avec alertes et reprises."
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "name": "Couche de métriques ouverte",
+      "tag": "Open source",
+      "stack": "Python · dbt",
+      "points": [
+        "Couche sémantique qui compile les définitions de métriques en SQL pour quatre entrepôts.",
+        "Utilisée en production par une douzaine d'équipes."
+      ],
+      "href": "https://example.com/metrics"
+    }
+  ],
+  "openSource": [
+    {
+      "text": "Maintainer of an open metrics layer for dbt projects",
+      "href": "https://github.com/example"
+    }
+  ],
+  "education": [
+    {
+      "degree": "Master informatique",
+      "school": "Example University",
+      "period": "2015 - 2017",
+      "note": "Thesis on incremental view maintenance"
+    }
+  ],
+  "languages": "Français (natif), Anglais (courant)",
+  "labels": {
+    "summary": "Profil",
+    "skills": "Compétences",
+    "projects": "Projets",
+    "experience": "Expérience",
+    "education": "Formation",
+    "languages": "Langues",
+    "openSource": "Open source"
+  }
+}

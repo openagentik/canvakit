@@ -124,3 +124,9 @@ src/
   assemble/   ffmpeg mux + deck PDF (stub)
   index.ts    barrel
 ```
+
+## License
+
+[FSL-1.1-ALv2](./LICENSE), the Functional Source License with an Apache 2.0 future
+license: free for any use except offering a competing product or service, and
+each version becomes Apache-2.0 two years after its release. Copyright AGENTIK SAS.

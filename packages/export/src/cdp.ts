@@ -22,7 +22,7 @@
  *
  * Remote mode (no local Chrome): set `browserWSEndpoint` (or env
  * `CANVAKIT_BROWSER_WS_ENDPOINT`) to a BROWSER-level CDP-over-WS endpoint — e.g.
- * `@agstudio/browser-service`'s session proxy `ws://…/sessions/:id/ws`. The
+ * a remote browser service's session proxy `ws://…/sessions/:id/ws`. The
  * renderer then connects instead of spawning, opens its own isolated target, and
  * sets the document directly with `Page.setDocumentContent` (a remote Chrome
  * can't read the worker's `file://` disk). Same zero deps — still raw CDP over
@@ -56,7 +56,7 @@ export interface CdpRendererOptions {
   chrome?: string
   /**
    * BROWSER-level CDP-over-WS endpoint of a REMOTE Chrome (e.g.
-   * `@agstudio/browser-service`'s `ws://…/sessions/:id/ws`). When set (or env
+   * a remote browser service's `ws://…/sessions/:id/ws`). When set (or env
    * `CANVAKIT_BROWSER_WS_ENDPOINT`), the renderer connects instead of spawning —
    * the document is delivered via `Page.setDocumentContent`, not `file://`.
    */

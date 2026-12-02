@@ -1,5 +1,5 @@
 {
-  "extends": "@agstudio/tooling/typescript/nextjs.json",
+  "extends": "@canvakit/tooling/typescript/nextjs.json",
   "compilerOptions": {
     "plugins": [{ "name": "next" }],
     "paths": {

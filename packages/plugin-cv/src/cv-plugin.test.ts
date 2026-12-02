@@ -8,12 +8,12 @@ import { buildExportInput } from "./cv-plugin.js"
 // The real one-page résumé this plugin exists to render.
 const TEMPLATE_DIR = resolve(__dirname, "../../../apps/web/templates/cv")
 const TEMPLATE = "cv-onepage.canvakit.html"
-const DATA_EN = "jeremy-andre.en.onepage.cv.json"
+const DATA_EN = "sample.en.onepage.cv.json"
 
 const baseInput: CvInput = {
   templatePath: TEMPLATE,
   dataPath: DATA_EN,
-  design: "coinbase.design.md",
+  design: "sample.design.md",
   fonts: "embed",
 }
 
@@ -81,7 +81,7 @@ describe("cvPlugin — refine boundary (pure, no render)", () => {
     })
     expect(next.design).toBe("dk:atelier")
     expect(next.dataPath).toBe(DATA_EN) // prose/data untouched
-    expect(baseInput.design).toBe("coinbase.design.md") // no in-place mutation
+    expect(baseInput.design).toBe("sample.design.md") // no in-place mutation
   })
 
   it("apply sets a presentational variable under variables.*", () => {
@@ -153,7 +153,7 @@ describe("cvPlugin — dataPath resolution (loud, no silent blank)", () => {
   // @canvakit/core, no Chrome needed) proves the swap reached the template.
   it("a cwd/template-relative dataPath override swaps in the overridden data file's content", async () => {
     const exportInput = await buildExportInput(
-      { ...baseInput, dataPath: "jeremy-andre.fr.onepage.cv.json" },
+      { ...baseInput, dataPath: "sample.fr.onepage.cv.json" },
       { cwd: TEMPLATE_DIR }
     )
     if (!exportInput.filesystem) {
@@ -163,17 +163,15 @@ describe("cvPlugin — dataPath resolution (loud, no silent blank)", () => {
       ...exportInput,
       filesystem: exportInput.filesystem,
     })
-    expect(result.body).toContain("Ingénieur IA")
-    expect(result.body).not.toContain(
-      "AI Engineer · Fullstack Developer · Founder"
-    )
+    expect(result.body).toContain("Ingénieure données")
+    expect(result.body).not.toContain("Data Engineer · Analytics Platforms")
   })
 })
 
 describe("cvPlugin — photo path resolution (no render)", () => {
   it("resolves a real relative file path to an embedded base64 data-URI", async () => {
     const exportInput = await buildExportInput(
-      { ...baseInput, photo: "./assets/headshot-face.png" },
+      { ...baseInput, photo: "./assets/sample-photo.png" },
       { cwd: TEMPLATE_DIR }
     )
     const photo = exportInput.variables?.photo
